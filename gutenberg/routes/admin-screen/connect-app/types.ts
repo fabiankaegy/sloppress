@@ -11,6 +11,8 @@ export interface AppToConnect {
 	name: string;
 	/** Where it runs, in a few words. */
 	about: string;
+	/** The connector whose logo it has. Can be empty. */
+	logo: string;
 	/** What someone needs for it, such as a plan. */
 	note: string;
 	steps: ConnectStep[];

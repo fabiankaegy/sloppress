@@ -325,7 +325,7 @@ function wp_get_command_index( $screens ) {
 		$file  = str_contains( $url, '?' ) ? '' : basename( $url );
 		$slug  = $file ? $file : ( wp_parse_args( wp_parse_url( $url, PHP_URL_QUERY ) )['page'] ?? '' );
 		$words = array_filter( array( $item['other'] ?? '', $screen_words[ $slug ? $slug : strtok( basename( $url ), '?' ) ] ?? '' ) );
-		if ( 'connected-apps' === $slug ) {
+		if ( in_array( $slug, array( 'connections', 'options-connectors.php' ), true ) ) {
 			$words[] = wp_admin_app_get_words_of_apps();
 			$words   = array_filter( $words );
 		}
@@ -680,10 +680,9 @@ function wp_get_screen_words() {
 		'patterns'                 => __( 'reusable blocks, sections, components' ),
 		'navigation'               => __( 'menus, links' ),
 		'font-library.php'         => __( 'typography, Google Fonts' ),
-		'app-permissions'          => __( 'AI, agents, MCP, abilities, limits, assistant, bot' ),
-		'connected-apps'           => __( 'OAuth, tokens, agents, integrations, API access' ),
+		'connections'              => __( 'connected apps, app permissions, AI, agents, OAuth, tokens, integrations, API access' ),
 		'site-facts'               => __( 'phone number, price, address, live values' ),
-		'options-connectors.php'   => __( 'API keys, AI' ),
+		'options-connectors.php'   => __( 'connectors, connected apps, app permissions, API keys, services, AI, agents, MCP, abilities, limits, assistant, bot, OAuth, tokens, integrations, API access' ),
 		'widgets.php'              => __( 'sidebar, footer' ),
 		'nav-menus.php'            => __( 'navigation, links' ),
 		'customize.php'            => __( 'design, colors, fonts' ),

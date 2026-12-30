@@ -65,9 +65,6 @@ describe( 'The screens of the admin app', () => {
 		expect( shared ).toEqual( [
 			// The dashboard and the forms with meta boxes have the same board.
 			'admin-app__board-list',
-			// Connectors look like the importers.
-			'admin-app__importer',
-			'admin-app__tile',
 		] );
 	} );
 

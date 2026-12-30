@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { ConfirmDialog } from '../confirm-dialog';
 
 /**
- * Asks before connected apps are turned off. It is the same switch in Connectors and in the list of apps.
+ * Asks before connected apps are turned off.
  *
  * @param props
  * @param props.passwordsUrl Where the user has their application passwords. Empty when there are none.

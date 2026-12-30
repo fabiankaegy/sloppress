@@ -312,11 +312,8 @@ function _wp_get_ability_limit( WP_Ability $ability, $input = null, ?array $args
 
 	$is_app = 'app' === ( $args['level'] ?? '' );
 	// Not from wp_get_current_user(): the limits of an access token take the roles out of that object.
-	$user  = get_userdata( get_current_user_id() );
-	$roles = $args['roles'] ?? ( $user ? array_values( $user->roles ) : array() );
-	if ( ! $roles && ! isset( $args['roles'] ) && is_multisite() && is_super_admin() ) {
-		$roles = array( 'administrator' );
-	}
+	$user   = get_userdata( get_current_user_id() );
+	$roles  = $args['roles'] ?? ( $user ? _wp_get_roles_for_ability_limits( $user ) : array() );
 	$scopes = array_filter( array_intersect_key( $settings['roles'], array_flip( $roles ) ), static fn( $scope ) => null !== _wp_get_ability_answer( $scope, $name, $group, $effects ) );
 	if ( $is_app ) {
 		// The role depends on the person who uses the app.
@@ -650,6 +647,57 @@ function _wp_can_use_ability( WP_User $user, WP_Ability $ability, string $group 
 }
 
 /**
+ * Returns the roles whose limits count for the apps of somebody. The administrator of a network has none on some sites.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_User $user The user.
+ * @return string[] The roles.
+ */
+function _wp_get_roles_for_ability_limits( WP_User $user ): array {
+	return ! $user->roles && is_multisite() && is_super_admin( $user->ID ) ? array( 'administrator' ) : array_values( $user->roles );
+}
+
+/**
+ * Returns somebody who has the rights of a user, with only what the scopes of an access token leave.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param WP_User  $user   The user.
+ * @param string[] $scopes The scopes.
+ * @return WP_User Somebody for _wp_can_use_ability().
+ */
+function _wp_get_user_with_scopes( WP_User $user, array $scopes ): WP_User {
+	if ( is_multisite() && is_super_admin( $user->ID ) ) {
+		// They can do everything that WordPress does not forbid, and some of that only because of who they are.
+		return new class( $user->ID, $scopes ) extends WP_User {
+			/**
+			 * @param int      $id     The ID of the user.
+			 * @param string[] $scopes The scopes.
+			 */
+			public function __construct( private int $id, private array $scopes ) {}
+
+			/**
+			 * @param string $cap     The capability.
+			 * @param mixed  ...$args Optional. What it is about.
+			 */
+			public function has_cap( $cap, ...$args ) {
+				$caps = array_fill_keys( map_meta_cap( $cap, $this->id, ...$args ), true );
+				return ! isset( $caps['do_not_allow'] ) && ! array_diff_key( $caps, WP_Access_Token_Guard::get_capabilities_with_scopes( $caps, $this->scopes ) );
+			}
+		};
+	}
+
+	$person          = new WP_User();
+	$person->ID      = $user->ID;
+	$person->roles   = $user->roles;
+	$person->allcaps = WP_Access_Token_Guard::get_capabilities_with_scopes( $user->allcaps, $scopes );
+	return $person;
+}
+
+/**
  * Returns the capabilities of which somebody needs at least one.
  *
  * @since 7.3.0
@@ -703,6 +751,9 @@ function _wp_get_plugin_name_of_ability( WP_Ability $ability ): string {
  *     @type string[] $can     What it does on its own, such as "Read content".
  *     @type string[] $asks    What a person has to agree to first.
  *     @type string[] $reasons Which limits of the site take something away, as sentences.
+ *     @type string   $level   The most that it does with content, also with a single ability: `live` when it changes or deletes
+ *                             what visitors see without a question, `draft` when it asks before that, `review` when it only
+ *                             changes drafts, `ask` when each change needs a yes, `read`, or `none`.
  * }
  */
 function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes = array( 'read', 'write', 'manage' ) ): array {
@@ -723,14 +774,9 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 		'plugins'  => array( 'change' => 'plugins' ),
 	);
 
-	// Somebody without an ID, so that nothing asks for what is stored about the user.
-	$person          = new WP_User();
-	$person->ID      = -1;
-	$person->roles   = $user->roles;
-	$is_super_admin  = is_multisite() && is_super_admin( $user->ID );
-	$person->allcaps = WP_Access_Token_Guard::get_capabilities_with_scopes( $is_super_admin ? get_role( 'administrator' )->capabilities + array_fill_keys( array( 'create_users', 'edit_users', 'delete_users', 'unfiltered_html' ), true ) + $user->allcaps : $user->allcaps, $scopes );
-
+	$person  = _wp_get_user_with_scopes( $user, $scopes );
 	$answers = array();
+	$content = array();
 	$plugins = array();
 	$reasons = array();
 	foreach ( wp_get_abilities() as $ability ) {
@@ -747,7 +793,7 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 				$ability,
 				null,
 				array(
-					'roles'   => array_values( $user->roles ),
+					'roles'   => _wp_get_roles_for_ability_limits( $user ),
 					'callers' => array( array_intersect_key( $caller, array_flip( array( 'type', 'id', 'name' ) ) ) ),
 					'effects' => $effects,
 					'group'   => $group,
@@ -766,10 +812,27 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 			if ( $word ) {
 				$answers[ $word ][] = $limit['access'];
 			}
+			if ( 'content' === $group ) {
+				$content[ $kind ][] = $limit['access'];
+			}
 		}
 	}
 
+	// Also when only an exception for one ability goes without a question.
+	$is_free = static fn( string $kind ): bool => in_array( 'allow', $content[ $kind ] ?? array(), true );
+	$level   = 'none';
+	if ( $is_free( 'live' ) || $is_free( 'delete' ) ) {
+		$level = 'live';
+	} elseif ( $is_free( 'change' ) ) {
+		$level = isset( $content['live'] ) ? 'draft' : 'review';
+	} elseif ( array_diff_key( $content, array( 'read' => 1 ) ) ) {
+		$level = 'ask';
+	} elseif ( $content ) {
+		$level = 'read';
+	}
+
 	$summary = array(
+		'level'   => $level,
 		'can'     => array(),
 		'asks'    => array(),
 		'reasons' => array_values( array_unique( array_filter( $reasons ) ) ),
@@ -892,7 +955,7 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit, $
 			: __( 'Nothing changed. Do not try again.' ),
 		current_user_can( 'manage_options' )
 			/* translators: %s: URL. */
-			? sprintf( __( 'You can change the limit at %s.' ), admin_url( 'options-general.php?page=app-permissions' ) )
+			? sprintf( __( 'You can change the limit at %s.' ), wp_get_connections_url( array( 'open' => 'everyone' ) ) )
 			: __( 'An administrator of the site can change the limit.' ),
 	);
 	return new WP_Error(

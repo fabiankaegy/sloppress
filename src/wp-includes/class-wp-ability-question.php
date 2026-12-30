@@ -566,8 +566,8 @@ final class WP_Ability_Question {
 		}
 		if ( isset( $caps['edit_others_posts'] ) || isset( $caps['edit_others_pages'] ) ) {
 			$text = isset( $caps['publish_posts'] ) || isset( $caps['publish_pages'] )
-				? __( 'This role can publish, change and delete the posts and pages of everybody.' )
-				: __( 'This role can change the posts and pages of everybody.' );
+				? __( 'This role can publish, change and delete all posts and pages.' )
+				: __( 'This role can change all posts and pages.' );
 		} elseif ( isset( $caps['publish_posts'] ) || isset( $caps['publish_pages'] ) ) {
 			$text = __( 'This role can publish its own posts, and change and delete them.' );
 		} elseif ( isset( $caps['edit_posts'] ) ) {
@@ -577,7 +577,7 @@ final class WP_Ability_Question {
 		}
 		// WordPress has this for editors. In a network, only for its administrators.
 		if ( isset( $caps['unfiltered_html'] ) && ! is_multisite() && ! ( defined( 'DISALLOW_UNFILTERED_HTML' ) && DISALLOW_UNFILTERED_HTML ) ) {
-			$text .= ' ' . __( 'It can also put code into pages, which runs for everybody who opens them.' );
+			$text .= ' ' . __( 'It can also put code into pages that runs for everyone, administrators too.' );
 		}
 		$others = array_diff( $roles, array( 'administrator', 'editor', 'author', 'contributor', 'subscriber' ) );
 		return $others ? $text . ' ' . __( 'It is from a plugin or the theme, and may do more there.' ) : $text;

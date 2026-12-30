@@ -5,7 +5,7 @@ import { test, expect } from '../fixtures';
 import { addPagePlugin } from '../fixtures/page-plugin';
 import { CONNECT } from '../utils/connect-app';
 
-const SCREEN = '/wp-admin/users.php?page=connected-apps';
+const SCREEN = '/wp-admin/options-connectors.php?connect-app=1';
 
 test.use( { extraHTTPHeaders: {} } );
 
@@ -37,6 +37,9 @@ test.describe( 'Connect an app', () => {
 	} ) => {
 		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
 		await page.goto( SCREEN );
+		await page
+			.getByRole( 'button', { name: 'Connect Claude Code' } )
+			.click();
 
 		// The test site is only on this computer.
 		const getApp = ( name ) =>
@@ -69,44 +72,39 @@ test.describe( 'Connect an app', () => {
 		} );
 		await expect( done ).toBeFocused( { timeout: 15_000 } );
 		await expect( page.getByText( 'See your content' ) ).toBeVisible();
-		// What it was about before is over.
+		// It is in the list already.
 		await expect(
-			page.getByRole( 'heading', { name: 'Connect an app' } )
-		).toHaveCount( 0 );
-
-		await page.getByRole( 'button', { name: 'See connected apps' } ).click();
-		await expect(
-			page.getByRole( 'row' ).filter( { hasText: 'Example' } )
+			page.getByRole( 'button', { name: /^Example/ } )
 		).toBeVisible();
+		await page.getByRole( 'button', { name: 'Done' } ).click();
 
-		// The next one has a panel, which starts with the same app.
-		await page.reload();
-		await page.getByRole( 'button', { name: 'Connect an app' } ).click();
-		await expect(
-			getApp( 'Codex Terminal and desktop app' )
-		).toBeChecked();
-		await getApp( 'Claude Code Terminal' ).check();
-		await page.reload();
-		await page.getByRole( 'button', { name: 'Connect an app' } ).click();
+		// The next one starts with the same app, also after a reload with the panel open.
+		const add = page.getByRole( 'button', { name: 'Connect an app' } );
+		await add.click();
 		// The focus is in the panel, and not at the button.
 		await expect(
 			page.locator( '.admin-app__panel.can-close' )
 		).toBeFocused();
-		await expect( getApp( 'Claude Code Terminal' ) ).toBeChecked();
+		await getApp( 'Codex Terminal and desktop app' ).check();
+		await page.reload();
+		await expect(
+			getApp( 'Codex Terminal and desktop app' )
+		).toBeChecked();
+		await getApp( 'Codex Terminal and desktop app' ).focus();
 		await page.keyboard.press( 'Escape' );
 		await expect(
-			page.getByRole( 'button', { name: 'Connect an app' } )
-		).toBeFocused();
+			page.locator( '.admin-app__panel.can-close' )
+		).toHaveCount( 0 );
+		await add.click();
+		await page.keyboard.press( 'Escape' );
+		await expect( add ).toBeFocused();
 	} );
 
-	test( 'shows the chosen app without colors, and says when nobody has one', async ( {
+	test( 'shows the chosen app without colors', async ( {
 		page,
 	} ) => {
 		await page.emulateMedia( { forcedColors: 'active' } );
-		await page.goto( `${ SCREEN }&view=everyone` );
-		await expect(
-			page.getByText( 'Nobody has connected an app yet.' )
-		).toBeVisible();
+		await page.goto( `${ SCREEN }&open=connect` );
 		await page.getByRole( 'radio', { name: /^Codex/ } ).check();
 		const getOutline = ( name ) =>
 			page
@@ -115,27 +113,6 @@ test.describe( 'Connect an app', () => {
 				.evaluate( ( label ) => getComputedStyle( label ).outlineStyle );
 		expect( await getOutline( 'Codex' ) ).toBe( 'solid' );
 		expect( await getOutline( 'Grok Build' ) ).toBe( 'none' );
-	} );
-
-	test( 'shows all columns of the list at 1440 pixels', async ( { page } ) => {
-		await page.setViewportSize( { width: 1440, height: 900 } );
-		await page.request.get( `${ SCREEN }&e2e-connect=write` );
-		await page.goto( `${ SCREEN }&view=everyone` );
-		await expect(
-			page.getByRole( 'columnheader', { name: 'Ends' } )
-		).toBeVisible();
-		// What does not fit is behind the column with the actions.
-		await expect
-			.poll( () =>
-				page
-					.getByRole( 'table' )
-					.evaluate(
-						( { parentElement } ) =>
-							parentElement.scrollWidth -
-							parentElement.clientWidth
-					)
-			)
-			.toBe( 0 );
 	} );
 
 	test( 'gives no address when nothing is there for apps', async ( {
@@ -148,8 +125,10 @@ test.describe( 'Connect an app', () => {
 		] );
 		await page.goto( SCREEN );
 		await expect(
-			page.getByText( 'Nothing here is for apps yet' )
+			page.getByText( 'When WordPress or a plugin has something' )
 		).toBeVisible();
-		await expect( page.getByRole( 'radio' ) ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'button', { name: 'Connect Claude Code' } )
+		).toHaveCount( 0 );
 	} );
 } );

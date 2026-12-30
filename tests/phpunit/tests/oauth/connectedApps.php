@@ -148,7 +148,7 @@ class Tests_OAuth_ConnectedApps extends WP_UnitTestCase {
 		$this->exchange( $this->create_code() );
 		$mail = tests_retrieve_phpmailer_instance()->get_sent();
 		$this->assertStringContainsString( 'app.example.com', $mail->body );
-		$this->assertStringContainsString( '#connected-apps', $mail->body );
+		$this->assertStringContainsString( 'profile.php?page=connections', $mail->body );
 	}
 
 	/**
