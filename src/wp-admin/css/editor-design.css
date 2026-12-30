@@ -1,0 +1,68 @@
+/*
+ * The design of the interface around the canvas of the block editor. It only changes how things look, so that the
+ * packages stay the same as upstream. Each part works without the others.
+ */
+
+/* Buttons that are not the main one have a neutral outline, as in the other screens. It has no weight, so a plugin wins. */
+/* stylelint-disable plugin-wpds/no-setting-wpds-custom-properties -- As in the admin app: this is the only way that has no weight and covers all states. */
+:where(.interface-interface-skeleton .components-button.is-secondary:not(.is-destructive)) {
+	--wpds-color-foreground-interactive-brand: var(--wpds-color-foreground-interactive-neutral);
+	--wpds-color-foreground-interactive-brand-active: var(--wpds-color-foreground-interactive-neutral-active);
+	--wpds-color-foreground-interactive-brand-disabled: var(--wpds-color-foreground-interactive-neutral-disabled);
+	--wpds-color-background-interactive-brand-weak: var(--wpds-color-background-interactive-neutral-weak);
+	--wpds-color-background-interactive-brand-weak-active: var(--wpds-color-background-interactive-neutral-weak-active);
+	--wpds-color-stroke-interactive-brand: var(--wpds-color-stroke-interactive-neutral);
+	--wpds-color-stroke-interactive-brand-active: var(--wpds-color-stroke-interactive-neutral-active);
+}
+/* stylelint-enable plugin-wpds/no-setting-wpds-custom-properties */
+
+/*
+ * The settings of a post: only headings are bold. A value is darker than its label. With forced colors, both are the
+ * same color, so a value keeps its weight there.
+ */
+@media (forced-colors: none) {
+
+	.editor-sidebar .dataforms-layouts-panel__field-control {
+		font-weight: var(--wpds-typography-font-weight-default);
+	}
+}
+
+/* Dashes are for an empty place. An image fills its place. */
+.editor-sidebar fieldset.media-edit .media-edit__expanded .has-preview-image .media-edit__picker-button.has-attachment {
+	padding: 0;
+	border-color: transparent;
+}
+
+.editor-sidebar fieldset.media-edit .media-edit__expanded .has-preview-image .media-edit__expanded-preview {
+	padding: 0;
+}
+
+/* The question after it has the red button, so this one is only text, which starts where the fields do. */
+.editor-sidebar .components-button.editor-post-trash {
+	align-self: start;
+	margin-inline-start: calc(-1 * var(--wpds-dimension-padding-md));
+	padding-inline: var(--wpds-dimension-padding-md);
+	border-color: transparent;
+	font-weight: var(--wpds-typography-font-weight-default);
+}
+
+.editor-sidebar .components-button.editor-post-trash:not(:hover, :focus-visible, :active) {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+/* The bar of the meta boxes is quiet while it is closed, and shows how to drag it to those who point at it. */
+.edit-post-meta-boxes-main__presenter > button[aria-expanded="false"] {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+@media (hover: hover) {
+
+	.edit-post-meta-boxes-main:not(.is-resizing) .edit-post-meta-boxes-main__presenter:not(:hover, :focus-within) > button[role="separator"] {
+		opacity: 0;
+	}
+}
+
+/* The names of blocks are read next to their icons, forty at a time. */
+:is(.block-editor-inserter__menu, .block-editor-inserter__quick-inserter) .block-editor-block-types-list__item-title {
+	font-weight: var(--wpds-typography-font-weight-default);
+}

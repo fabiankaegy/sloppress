@@ -222,6 +222,9 @@ function wp_admin_design_enqueue_styles() {
 	$styles = array( 'admin-bar-design' => "/wp-includes/css/admin-bar-design$suffix.css" );
 	if ( is_admin() ) {
 		$styles['admin-design'] = "/wp-admin/css/admin-design$suffix.css";
+		if ( function_exists( 'get_current_screen' ) && get_current_screen()?->is_block_editor() ) {
+			$styles['editor-design'] = "/wp-admin/css/editor-design$suffix.css";
+		}
 		if ( wp_style_is( 'deprecated-media' ) ) {
 			$styles['deprecated-media-design'] = "/wp-admin/css/deprecated-media-design$suffix.css";
 		}
