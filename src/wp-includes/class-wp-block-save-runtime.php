@@ -721,6 +721,10 @@ abstract class WP_Block_Save_Runtime {
 		return is_int( $value ) || ( is_float( $value ) && is_finite( $value ) );
 	}
 
+	protected static function number_is_integer( $value = null ) {
+		return self::number_is_finite( $value ) && floor( $value ) === (float) $value;
+	}
+
 	protected static function parse_float( $value ) {
 		return preg_match( '~^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?~i', self::string( $value ), $matches ) ? trim( $matches[0] ) + 0 : NAN;
 	}

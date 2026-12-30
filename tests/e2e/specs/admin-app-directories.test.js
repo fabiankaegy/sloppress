@@ -228,7 +228,11 @@ test.describe(
 
 			await search.fill( 'coffee' );
 			await expect( app ).toContainText( 'Nothing found' );
-			await app.getByRole( 'button', { name: 'Clear search' } ).click();
+			// The first one is the icon in the field.
+			await app
+				.getByRole( 'button', { name: 'Clear search' } )
+				.last()
+				.click();
 			await expect( search ).toHaveValue( '' );
 			await expect( search ).toBeFocused();
 			await expect( app ).not.toContainText( 'Nothing found' );

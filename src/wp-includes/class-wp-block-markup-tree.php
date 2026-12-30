@@ -16,7 +16,7 @@
  * Blocks are arrays with the `name`, `attributes`, `innerBlocks`, and `originalContent`, which the
  * compiled `migrate` functions use, with the `parsed` block from `parse_blocks()`, and with the
  * `markup`: a list of strings, with null in the place of each inner block. Blocks that a `migrate`
- * function creates have no `markup` yet.
+ * function creates have no `markup` yet. `saved` has the attributes that the `markup` was written from.
  *
  * @since 7.3.0
  *
@@ -165,6 +165,7 @@ final class WP_Block_Markup_Tree {
 		$block['parsed'] = parse_blocks( implode( '', $block['markup'] ) )[0];
 
 		$block['originalContent'] = trim( $block['parsed']['innerHTML'] );
+		$block['saved']           = $block['attributes'];
 		if ( $count ) {
 			array_splice( $block['markup'], 1, 0, self::get_places( $count ) );
 		}

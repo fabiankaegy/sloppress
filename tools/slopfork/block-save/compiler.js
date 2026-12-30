@@ -79,6 +79,7 @@ const GLOBAL_FUNCTIONS = new Set( [
 	'Math.round',
 	'Number',
 	'Number.isFinite',
+	'Number.isInteger',
 	'Number.parseFloat',
 	'Object.entries',
 	'Object.fromEntries',
@@ -978,7 +979,8 @@ class Scope {
 				const target = this.target( callee.expression );
 				return `( ${ target } = array_reverse( ${ target } ) )`;
 			}
-			if ( UNSUPPORTED_METHODS.has( name ) ) {
+			// Such as `Number.isSafeInteger()`. Otherwise, only the call would fail, and nobody would see it here.
+			if ( UNSUPPORTED_METHODS.has( name ) || ( GLOBAL_FUNCTIONS.has( callee.expression.getText() ) && ! this.isLocal( callee.expression ) ) ) {
 				this.fail( callee, `Unsupported method ${ name }()` );
 			}
 			return dynamic();

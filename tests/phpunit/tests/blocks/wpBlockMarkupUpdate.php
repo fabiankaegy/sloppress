@@ -72,7 +72,11 @@ class Tests_Blocks_wpBlockMarkupUpdate extends WP_UnitTestCase {
 			if ( null === $block['blockName'] && '' === $html ) {
 				continue;
 			}
-			$normalized[] = array( $block['blockName'], $this->sort( $block['attrs'] ), $html, $this->normalize( $block['innerBlocks'] ) );
+			// The editor reads these from the HTML, and never from the comment. A block that needs no update keeps them there.
+			$block_type   = WP_Block_Type_Registry::get_instance()->get_registered( (string) $block['blockName'] );
+			$from_html    = array_filter( $block_type->attributes ?? array(), static fn( $schema ) => isset( $schema['source'] ) );
+			$attributes   = array_diff_key( $block['attrs'], $from_html );
+			$normalized[] = array( $block['blockName'], $this->sort( $attributes ), $html, $this->normalize( $block['innerBlocks'] ) );
 		}
 		return $normalized;
 	}
@@ -179,6 +183,25 @@ class Tests_Blocks_wpBlockMarkupUpdate extends WP_UnitTestCase {
 				"<!-- wp:list {\"ordered\":true,\"start\":3} -->\n<ol start=\"3\" class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Two</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Three</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->",
 			),
 		);
+	}
+
+	/**
+	 * The older version of the Tabs block changes blocks that are there already, which keep their source otherwise.
+	 */
+	public function test_updates_attributes_of_inner_blocks() {
+		$get_tabs = static function ( string $tabs, string $first, string $second, string $html = '<section role="tabpanel" tabindex="0" class="wp-block-tab-panel">' ): string {
+			return "<!-- wp:tabs{$tabs} -->\n<div class=\"wp-block-tabs\"><!-- wp:tab-panels -->\n<div class=\"wp-block-tab-panels\"><!-- wp:tab-panel{$first} -->\n{$html}<!-- wp:paragraph --><p >One</p><!-- /wp:paragraph --></section>\n<!-- /wp:tab-panel -->\n\n<!-- wp:tab-panel{$second} -->\n{$html}<!-- wp:paragraph --><p >Two</p><!-- /wp:paragraph --></section>\n<!-- /wp:tab-panel --></div>\n<!-- /wp:tab-panels --></div>\n<!-- /wp:tabs -->";
+		};
+
+		// What a plugin added stays, and so does the source of everything else.
+		$this->assertSame(
+			$get_tabs( '', ' {"label":"One","nope":[]}', ' {"label":"Two","isDefault":true,"nope":{}}' ),
+			WP_Block_Markup::update( $get_tabs( ' {"activeTabIndex":1}', ' {"label":"One","nope":[]}', ' {"label":"Two","nope":{}}' ) )
+		);
+
+		// Saving a block that is not valid would lose its HTML.
+		$invalid = $get_tabs( ' {"activeTabIndex":1}', '', '', '<section class="mine">' );
+		$this->assertSame( $invalid, WP_Block_Markup::update( $invalid ) );
 	}
 
 	public function test_updates_blocks_inside_of_a_third_party_block() {

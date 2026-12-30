@@ -49,6 +49,8 @@ test.describe( 'Lists of the admin app without items', () => {
 
 		await app
 			.getByRole( 'button', { name: 'Clear search', exact: true } )
+			// The first one is the icon in the field.
+			.last()
 			.click();
 		await expect( app.getByRole( 'link', { name: 'Tea' } ) ).toBeVisible();
 		await expect( search ).toBeFocused();
