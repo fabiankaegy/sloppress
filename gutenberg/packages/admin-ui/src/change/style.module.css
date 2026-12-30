@@ -1,0 +1,286 @@
+/* A changed sentence. The red and the green are the ones of the revisions in the editor, see `revisions-canvas.tsx`. A
+line in or below the words says the same without color. */
+.text {
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.is-quiet {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+}
+
+.old,
+.new,
+.mark {
+	color: var(--wpds-color-foreground-content-neutral);
+	border-radius: var(--wpds-border-radius-xs);
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+	/* It does not turn what is around it. */
+	unicode-bidi: isolate;
+}
+
+.old {
+	background-color: color-mix(in srgb, currentColor 5%, #d63638 15%);
+	text-decoration: line-through #d63638;
+}
+
+.new {
+	background-color: color-mix(in srgb, currentColor 5%, #00a32a 15%);
+	text-decoration: underline #007017;
+	text-underline-offset: 3px;
+}
+
+.mark {
+	margin-inline: 1px;
+	padding-inline: 2px;
+	outline: 1px solid currentColor;
+	background: none;
+}
+
+/* Nobody wants it in what they copy. */
+.name {
+	user-select: none;
+}
+
+.small {
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: var(--wpds-typography-font-size-sm);
+	line-height: var(--wpds-typography-line-height-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+/* One change in a list. */
+.row {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--wpds-dimension-gap-xs);
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: var(--wpds-typography-line-height-sm);
+}
+
+.row:not(.is-in-text, .is-current):has(.link):hover {
+	background: var(--wpds-color-background-surface-neutral-weak);
+}
+
+.row.is-current {
+	background: var(--wpds-color-background-surface-brand);
+
+	/* The quiet color has not enough contrast on this one. */
+	.small,
+	.is-quiet {
+		color: var(--wpds-color-foreground-content-neutral);
+	}
+}
+
+/* On its own in a text, a change is a card. */
+.row.is-in-text {
+	padding: var(--wpds-dimension-padding-lg);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-lg);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	&.is-current {
+		border-color: var(--wpds-color-stroke-interactive-brand);
+	}
+
+	.end {
+		margin-block-start: var(--wpds-dimension-gap-sm);
+	}
+
+	.link:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+}
+
+.top,
+.end {
+	display: flex;
+	gap: var(--wpds-dimension-gap-md);
+	align-items: baseline;
+	justify-content: space-between;
+}
+
+.end {
+	align-items: center;
+}
+
+.top > .small {
+	flex: none;
+}
+
+.title {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	color: inherit;
+	font-size: inherit;
+	font-weight: 500;
+	line-height: inherit;
+	overflow-wrap: anywhere;
+}
+
+.link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	text-decoration: none;
+	cursor: var(--wpds-cursor-control);
+
+	/* All of the row is a target. */
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+
+	&:hover,
+	&:focus {
+		color: inherit;
+	}
+
+	&:focus-visible {
+		outline: none;
+		box-shadow: none;
+	}
+
+	&:focus-visible::after {
+		outline: var(--wpds-border-width-focus) solid var(--wpds-color-stroke-focus);
+		outline-offset: calc(-1 * var(--wpds-border-width-focus));
+	}
+}
+
+.content {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+/* Next to a button that agrees, nothing is cut. */
+.is-in-text .content,
+.content:has(.progress) {
+	display: block;
+}
+
+.note {
+	margin: 0;
+	color: inherit;
+	font-size: inherit;
+	line-height: inherit;
+	overflow-wrap: anywhere;
+}
+
+/* The name of an app gets shorter, and the time stays. */
+.by {
+	display: flex;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.from {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.time {
+	flex: none;
+
+	&::before {
+		content: "\00a0· ";
+	}
+}
+
+/* Above the target of the row. */
+.actions {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	/* A button does not make the row higher than its text does. */
+	margin-block: calc(-1 * var(--wpds-dimension-gap-xs));
+}
+
+/* The decision. */
+.bar {
+	container-type: inline-size;
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm) var(--wpds-dimension-gap-xl);
+	align-items: center;
+	min-width: 0;
+	color: var(--wpds-color-foreground-content-neutral);
+}
+
+.bar-text {
+	display: grid;
+	flex: 1 1 240px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.bar-title,
+.question-text {
+	margin: 0;
+	font-size: var(--wpds-typography-font-size-md);
+	font-weight: 500;
+	line-height: var(--wpds-typography-line-height-sm);
+	text-wrap: pretty;
+}
+
+/* Without room for both, the buttons have a line of their own, and share it. */
+.bar-actions {
+	display: flex;
+	flex: 0 1 auto;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+	align-items: center;
+}
+
+@container (width < 420px) {
+	.bar-text {
+		flex-basis: 100%;
+	}
+
+	.bar-actions {
+		flex: 1;
+
+		> * {
+			flex: 1;
+			justify-content: center;
+		}
+	}
+}
+
+.question {
+	display: grid;
+	font-size: var(--wpds-typography-font-size-md);
+	line-height: var(--wpds-typography-line-height-sm);
+	gap: var(--wpds-dimension-gap-sm);
+	justify-items: start;
+}
+
+.answers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm);
+}
+
+.progress {
+	width: 100%;
+}
+
+@media (forced-colors: active) {
+
+	.row.is-current {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}

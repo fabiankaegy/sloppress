@@ -714,6 +714,19 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreStylesAbilities.php`.
 
+### One look for changes by apps and AI
+
+**Intent:** Each screen about the work of an app or AI had its own look. Now a change is the same everywhere: what it is about, the old and the new words, and then who and when. Screens add the data and the buttons.
+
+- **The parts** are `ChangedText`, `ChangeRow`, `ChangeBar` for the decision, `ChangeQuestion` and `ChangeProgress` in `@wordpress/admin-ui`. `ChangeRow` with `isInText` is a card in a text. They know nothing about where a change comes from, and save nothing.
+- **Red and green** are the ones of the revisions in the editor. A test compares both. A line and a word for screen readers say the same as the color.
+- **A state is a word,** such as "Suggested", and no icon that people have to learn. What agrees is the last button.
+- **All texts are texts.** `getReadableLines()` makes sentences, headings and items of lists of the escaped table of `wp_text_diff()`, and never uses it as HTML. When something changes that is not in the text, such as the address of a link or a new block, it is in `code`, so that nobody agrees to something unseen. Only the five blocks that are nothing but text, and their tags, are left out. Do not add one that shows or does more. Letters that nobody sees are shown as `[U+200B]`. `foldLines()` folds what stays the same, and the screen has to say so.
+
+**Files:** `gutenberg/packages/admin-ui/src/change/`.
+
+**Tests:** `test/` in it, and the stories "Admin UI/Change".
+
 ### Undo everything that one request changed
 
 **Intent:** "Sorry, wrong number. Undo all of it." A request to an agent can change posts, a template and the styles in many steps. All of them have the same ID, and `wp_undo_change()` takes them back together. That is what makes it safe to let an agent work.
