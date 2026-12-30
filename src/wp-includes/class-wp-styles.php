@@ -115,6 +115,28 @@ class WP_Styles extends WP_Dependencies {
 	public $default_dirs;
 
 	/**
+	 * Whether the page already has the order of the layers.
+	 *
+	 * @var bool
+	 */
+	public $did_print_layers = false;
+
+	/**
+	 * Whether a stylesheet says which layer it belongs to.
+	 *
+	 * @var bool
+	 */
+	public $uses_layers = false;
+
+	/**
+	 * Whether these are the styles for content, which have layers when the theme supports them. Those of the
+	 * admin do not. Null decides by the current page.
+	 *
+	 * @var bool|null
+	 */
+	public $is_for_content = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 2.6.0
@@ -175,6 +197,9 @@ class WP_Styles extends WP_Dependencies {
 		// A single item may alias a set of items, by having dependencies, but no source.
 		if ( ! $src ) {
 			if ( $inline_style_tag ) {
+				if ( str_contains( $inline_style, '@layer ' ) ) {
+					wp_print_style_layers();
+				}
 				echo $inline_style_tag;
 			}
 
@@ -218,6 +243,12 @@ class WP_Styles extends WP_Dependencies {
 		 */
 		$tag = apply_filters( 'style_loader_tag', $tag, $handle, $href, $media );
 
+		$layer = $this->get_layer( $handle );
+		if ( '' !== $layer ) {
+			$tag = _wp_add_layer_to_style_link( $tag, $layer );
+			wp_print_style_layers();
+		}
+
 		$rtl_src = $this->get_rtl_src( $handle );
 
 		if ( null !== $rtl_src ) {
@@ -233,6 +264,9 @@ class WP_Styles extends WP_Dependencies {
 
 			/** This filter is documented in wp-includes/class-wp-styles.php */
 			$rtl_tag = apply_filters( 'style_loader_tag', $rtl_tag, $handle, $rtl_href, $media );
+			if ( '' !== $layer ) {
+				$rtl_tag = _wp_add_layer_to_style_link( $rtl_tag, $layer );
+			}
 
 			if ( 'replace' === $obj->extra['rtl'] ) {
 				$tag = $rtl_tag;
@@ -299,11 +333,13 @@ class WP_Styles extends WP_Dependencies {
 	 *
 	 * @since 3.3.0
 	 *
-	 * @param string $handle The style's registered handle.
-	 * @param string $code   String containing the CSS styles to be added.
+	 * @param string      $handle The style's registered handle.
+	 * @param string      $code   String containing the CSS styles to be added.
+	 * @param string|null $layer  Optional. The cascade layer of these styles, or an empty string for none.
+	 *                            Default null, which is the one of the stylesheet.
 	 * @return bool True on success, false on failure.
 	 */
-	public function add_inline_style( $handle, $code ) {
+	public function add_inline_style( $handle, $code, $layer = null ) {
 		if ( ! $code ) {
 			return false;
 		}
@@ -315,7 +351,35 @@ class WP_Styles extends WP_Dependencies {
 
 		$after[] = $code;
 
+		// By the CSS and not by its position, because others add CSS at the start.
+		if ( null !== $layer ) {
+			$layers          = $this->get_data( $handle, 'inline_layers' );
+			$layers          = is_array( $layers ) ? $layers : array();
+			$layers[ $code ] = $layer;
+			$this->add_data( $handle, 'inline_layers', $layers );
+		}
+
 		return $this->add_data( $handle, 'after', $after );
+	}
+
+	/**
+	 * Returns the cascade layer of a stylesheet.
+	 *
+	 * @param string $handle The style's registered handle.
+	 * @return string The name of the layer, or an empty string when it is in none.
+	 */
+	public function get_layer( string $handle ): string {
+		if ( ! isset( $this->registered[ $handle ] ) ) {
+			return '';
+		}
+		$obj = $this->registered[ $handle ];
+		if ( isset( $obj->extra['layer'] ) ) {
+			return $obj->extra['layer'];
+		}
+
+		return ( $this->is_for_content ?? ! is_admin() ) && wp_has_style_layers()
+			? _wp_get_default_style_layer( $handle, $obj->extra['inlined_src'] ?? $obj->src )
+			: '';
 	}
 
 	/**
@@ -347,6 +411,12 @@ class WP_Styles extends WP_Dependencies {
 			$source_url = esc_url_raw( $inlined_src );
 		} else {
 			$source_url = rawurlencode( "{$handle}-inline-css" );
+		}
+
+		$layer  = $this->get_layer( $handle );
+		$layers = $this->get_data( $handle, 'inline_layers' );
+		foreach ( $output as $index => $css ) {
+			$output[ $index ] = _wp_wrap_in_style_layer( (string) $css, $layers[ $css ] ?? $layer );
 		}
 
 		$output[] = sprintf(
@@ -386,6 +456,22 @@ class WP_Styles extends WP_Dependencies {
 
 		if ( 'conditional' === $key ) {
 			$this->registered[ $handle ]->deps = array();
+		}
+
+		if ( 'layer' === $key ) {
+			if ( '' !== $value && ! _wp_is_style_layer_name( $value ) ) {
+				_doing_it_wrong(
+					__METHOD__,
+					sprintf(
+						/* translators: %s: The handle of a stylesheet. */
+						esc_html__( 'The layer of the stylesheet "%s" is not a valid name.' ),
+						esc_html( $handle )
+					),
+					'7.2.0'
+				);
+				return false;
+			}
+			$this->uses_layers = true;
 		}
 
 		return parent::add_data( $handle, $key, $value );

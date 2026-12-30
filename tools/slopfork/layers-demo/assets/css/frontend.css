@@ -1,0 +1,19 @@
+/*
+ * One file for the whole theme, and each part says its layer. In a layer, the last rule with the same
+ * specificity counts. Between layers, the later layer counts: base, blocks, components, utilities.
+ *
+ * The files in `blocks` are not here. WordPress loads each of them together with its block.
+ *
+ * A build with a bundler puts all of these into one file, with the same layers.
+ */
+@import url("settings/rhythm.css") layer(base);
+@import url("tools/properties.css") layer(base);
+@import url("generic/reset.css") layer(base);
+@import url("elements/link.css") layer(base);
+@import url("elements/heading.css") layer(base);
+@import url("objects/frame.css") layer(base);
+@import url("components/card.css") layer(components);
+@import url("components/hero-section.css") layer(components);
+@import url("components/site-header.css") layer(components);
+@import url("templates/single.css") layer(components);
+@import url("utilities/measure.css") layer(utilities);

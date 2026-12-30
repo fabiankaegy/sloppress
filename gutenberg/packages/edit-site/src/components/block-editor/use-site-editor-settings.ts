@@ -62,8 +62,9 @@ export function useSpecificEditorSettings() {
 	const [ globalStyles, globalSettings ] = useMemo( () => {
 		return generateGlobalStyles( mergedConfig, [], {
 			disableRootPadding: false,
+			hasStyleLayers: !! settings?.hasStyleLayers,
 		} );
-	}, [ mergedConfig ] );
+	}, [ mergedConfig, settings?.hasStyleLayers ] );
 
 	const defaultEditorSettings = useMemo( () => {
 		// Preserve non-global styles from settings.styles (e.g., editor styles from add_editor_style)

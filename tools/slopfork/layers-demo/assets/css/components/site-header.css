@@ -1,0 +1,7 @@
+.site-header {
+	padding-block: 1.25rem;
+}
+
+.site-header a:where(:not(:hover)) {
+	color: inherit;
+}

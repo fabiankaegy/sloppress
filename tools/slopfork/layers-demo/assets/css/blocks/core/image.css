@@ -1,0 +1,14 @@
+.wp-block-image {
+	margin-block: var(--space-media);
+}
+
+.wp-block-image img {
+	border-radius: 0.5rem;
+}
+
+.wp-block-image figcaption {
+	color: inherit;
+	font-size: var(--wp--preset--font-size--small);
+	opacity: 0.75;
+	text-align: start;
+}

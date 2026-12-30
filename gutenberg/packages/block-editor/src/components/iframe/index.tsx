@@ -190,12 +190,15 @@ function getIframeSrc( resolvedAssets: ResolvedAssets ) {
 				height: auto !important;
 				min-height: 100%;
 			}
-			/* Lowest specificity to not override global styles */
-			:where(body) {
-				margin: 0;
-				/* Default background color in case zoom out mode background
-				colors the html element */
-				background-color: white;
+			/* Lowest specificity to not override global styles, and the first layer
+			to not override the ones that are in layers. */
+			@layer wp-canvas {
+				:where(body) {
+					margin: 0;
+					/* Default background color in case zoom out mode background
+					colors the html element */
+					background-color: white;
+				}
 			}
 		</style>
 		${ resolvedAssets.styles ?? '' }

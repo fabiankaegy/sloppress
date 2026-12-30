@@ -1,0 +1,10 @@
+/* For links in texts. The navigation and buttons have their own CSS in `blocks`, which is stronger. */
+a {
+	color: var(--wp--preset--color--moss);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+a:hover {
+	color: var(--wp--preset--color--clay);
+}

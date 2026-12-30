@@ -1,0 +1,9 @@
+.card {
+	background: var(--wp--preset--color--sand);
+	border-radius: 0.5rem;
+	padding: 1.5rem;
+}
+
+.card p {
+	font-size: var(--wp--preset--font-size--small);
+}

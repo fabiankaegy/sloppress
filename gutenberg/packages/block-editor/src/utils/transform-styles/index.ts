@@ -4,6 +4,7 @@ import Processor from 'postcss/lib/processor';
 import CssSyntaxError from 'postcss/lib/css-syntax-error';
 import prefixSelector from 'postcss-prefix-selector';
 import rebaseUrl from 'postcss-urlrebase';
+import wrapInLayer from './wrap-in-layer';
 import type { EditorStyle, TransformOptions } from './types';
 
 const cacheByWrapperSelector = new Map<
@@ -188,6 +189,9 @@ const transformStyles = (
 		let css = cache.get( style );
 		if ( ! css ) {
 			css = transformStyle( style, wrapperSelector, transformOptions );
+			if ( css ) {
+				css = wrapInLayer( css, style.layer );
+			}
 			cache.set( style, css );
 		}
 		return css;

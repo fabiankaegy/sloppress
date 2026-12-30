@@ -1230,7 +1230,7 @@ class WP_Duotone {
 	 */
 	public static function output_global_styles() {
 		if ( ! empty( self::$used_global_styles_presets ) ) {
-			wp_add_inline_style( 'global-styles', self::get_global_styles_presets( self::$used_global_styles_presets ) );
+			wp_add_inline_style( 'global-styles', self::get_global_styles_presets( self::$used_global_styles_presets ), wp_has_style_layers() ? 'utilities.wp' : null );
 		}
 	}
 
@@ -1286,7 +1286,7 @@ class WP_Duotone {
 				'isGlobalStyles' => false,
 			);
 
-			$settings['styles'][] = array(
+			$settings['styles'][] = ( wp_has_style_layers() ? array( 'layer' => 'utilities.wp' ) : array() ) + array(
 				// For the editor we can add all of the presets by default.
 				'css'            => self::get_global_styles_presets( $global_styles_presets ),
 				// This must be set and must be something other than 'theme' or they will be stripped out in the post editor <Editor> component.

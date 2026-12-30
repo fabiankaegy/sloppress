@@ -1,0 +1,6 @@
+/* When something sets a value that is no length, this one counts, and not 0. */
+@property --space-heading {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 48px;
+}

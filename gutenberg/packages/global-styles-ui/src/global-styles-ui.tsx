@@ -129,7 +129,10 @@ interface GlobalStylesUIProps {
 	/** Server CSS styles for BlockEditorProvider (optional) */
 	serverCSS?: { isGlobalStyles?: boolean }[];
 	/** Server settings for BlockEditorProvider (optional) */
-	serverSettings?: { __unstableResolvedAssets: Record< string, unknown > };
+	serverSettings?: {
+		__unstableResolvedAssets: Record< string, unknown >;
+		hasStyleLayers?: boolean;
+	};
 	/** Selected viewport state (optional) */
 	selectedViewport?: string;
 	/** Whether to show responsive state controls (optional) */
@@ -163,6 +166,7 @@ export function GlobalStylesUI( {
 		[],
 		{
 			styleOptions: { variationStyles: true },
+			hasStyleLayers: !! serverSettings?.hasStyleLayers,
 		}
 	);
 	const styles = useMemo(

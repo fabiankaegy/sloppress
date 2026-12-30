@@ -1,0 +1,4 @@
+/* A heading belongs to the text below it, so it has more space above. Not when it is the first one, or in a row. */
+.wp-block-heading {
+	margin-block-start: var(--space-heading);
+}

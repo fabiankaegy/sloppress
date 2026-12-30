@@ -37,8 +37,11 @@ export function useEditorSettings( {
 	 * here changes when they arrive.
 	 */
 	const [ globalStylesCSS ] = useMemo(
-		() => generateGlobalStyles( globalStyles, blockTypes ),
-		[ globalStyles, blockTypes ]
+		() =>
+			generateGlobalStyles( globalStyles, blockTypes, {
+				hasStyleLayers: !! editorSettings?.hasStyleLayers,
+			} ),
+		[ globalStyles, blockTypes, editorSettings?.hasStyleLayers ]
 	);
 
 	const hasEditorSettings = !! editorSettings;

@@ -68,10 +68,15 @@ function EditorStyles( {
 	scope,
 	transformOptions,
 }: EditorStylesProps ) {
-	const overrides = useSelect(
-		( select ) => unlock( select( blockEditorStore ) ).getStyleOverrides(),
-		[]
-	);
+	const { overrides, hasStyleLayers } = useSelect( ( select ) => {
+		const { getStyleOverrides, getSettings } = unlock(
+			select( blockEditorStore )
+		);
+		return {
+			overrides: getStyleOverrides(),
+			hasStyleLayers: !! getSettings().hasStyleLayers,
+		};
+	}, [] );
 	const [ transformedStyles, transformedSvgs ] = useMemo( () => {
 		const _styles: EditorStylesStyle[] = Object.values( styles ?? [] );
 
@@ -92,10 +97,16 @@ function EditorStyles( {
 			),
 		];
 
+		// These are the styles of block supports, or of a variation.
 		for ( const [ id, override ] of orderedOverrides ) {
 			const index = _styles.findIndex( ( { id: _id } ) => id === _id );
 			// Overrides carry the fields of a style.
 			const overrideWithId = { ...override, id } as EditorStylesStyle;
+			if ( hasStyleLayers ) {
+				overrideWithId.layer = override?.variation
+					? 'components.wp'
+					: 'utilities.wp';
+			}
 			if ( index === -1 ) {
 				_styles.push( overrideWithId );
 			} else {
@@ -115,7 +126,7 @@ function EditorStyles( {
 				.map( ( style ) => style.assets )
 				.join( '' ),
 		];
-	}, [ styles, overrides, scope, transformOptions ] );
+	}, [ styles, overrides, hasStyleLayers, scope, transformOptions ] );
 
 	return (
 		<>

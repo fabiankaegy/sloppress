@@ -1,0 +1,34 @@
+{
+	"version": 3,
+	"settings": {
+		"color": {
+			"palette": [
+				{
+					"slug": "brand",
+					"color": "#a00",
+					"name": "Brand"
+				}
+			]
+		},
+		"layout": {
+			"contentSize": "40em"
+		}
+	},
+	"styles": {
+		"elements": {
+			"link": {
+				"color": {
+					"text": "#00a"
+				}
+			}
+		},
+		"blocks": {
+			"core/quote": {
+				"color": {
+					"text": "#0a0"
+				}
+			}
+		},
+		"css": ".custom{color:red}"
+	}
+}

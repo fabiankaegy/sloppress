@@ -420,6 +420,10 @@ function register_block_style_handle( $metadata, $field_name, $index = 0 ) {
 		return false;
 	}
 
+	if ( wp_has_style_layers() && _wp_is_theme_url( $style_uri ) ) {
+		wp_style_add_data( $style_handle_name, 'layer', 'blocks' );
+	}
+
 	if ( $style_uri ) {
 		wp_style_add_data( $style_handle_name, 'path', $style_path_norm );
 

@@ -87,6 +87,6 @@ function wp_print_page_transitions(): void {
 	$style  = (string) file_get_contents( ABSPATH . WPINC . "/css/page-transitions{$affix}.css" );
 	$script = (string) file_get_contents( ABSPATH . WPINC . "/js/page-transitions{$affix}.js" );
 
-	printf( "<style id=\"wp-page-transitions\">\n%s\n</style>\n", trim( $style ) );
+	printf( "<style id=\"wp-page-transitions\">\n%s\n</style>\n", _wp_wrap_in_style_layer( trim( $style ), wp_has_style_layers() ? 'base.wp' : '' ) );
 	wp_print_inline_script_tag( trim( $script ), array( 'id' => 'wp-page-transitions-js' ) );
 }

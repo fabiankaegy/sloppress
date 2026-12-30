@@ -1,6 +1,9 @@
+import { useSelect } from '@wordpress/data';
 import { createContext, useContext } from '@wordpress/element';
 import { getLayoutType } from '../../layouts';
 import { useSettings } from '../use-settings';
+import { store as blockEditorStore } from '../../store';
+import wrapInLayer from '../../utils/transform-styles/wrap-in-layer';
 import type { Layout, LayoutStyleArgs } from '../../layouts/types';
 
 export const defaultLayout: Layout = { type: 'default' };
@@ -32,9 +35,24 @@ export function LayoutStyle( {
 	const hasBlockGapSupport =
 		blockGapSupport !== null && blockGapSupport !== undefined;
 
+	const hasStyleLayers = useSelect(
+		( select ) =>
+			!! select( blockEditorStore ).getSettings().hasStyleLayers,
+		[]
+	);
+	// The layer of the block supports, as on the site.
+	const toStyle = ( rules: string ) => (
+		<style>
+			{ wrapInLayer(
+				rules,
+				hasStyleLayers ? 'utilities.wp' : undefined
+			) }
+		</style>
+	);
+
 	if ( layoutType ) {
 		if ( css ) {
-			return <style>{ css }</style>;
+			return toStyle( css );
 		}
 		// As before, unset arguments, such as a missing block name, pass through.
 		const layoutStyle = layoutType.getLayoutStyle?.( {
@@ -43,7 +61,7 @@ export function LayoutStyle( {
 			...props,
 		} as LayoutStyleArgs );
 		if ( layoutStyle ) {
-			return <style>{ layoutStyle }</style>;
+			return toStyle( layoutStyle );
 		}
 	}
 	return null;

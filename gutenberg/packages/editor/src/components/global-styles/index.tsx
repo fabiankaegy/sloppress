@@ -19,6 +19,7 @@ interface GlobalStylesEditorSettings {
 	fontLibraryEnabled?: boolean;
 	responsiveEditingEnabled?: boolean;
 	blockStatesEditingEnabled?: boolean;
+	hasStyleLayers?: boolean;
 }
 
 /**
@@ -37,6 +38,8 @@ function useServerData( settings?: GlobalStylesEditorSettings ) {
 	const responsiveEditingEnabled = settings?.responsiveEditingEnabled ?? true;
 	const blockStatesEditingEnabled =
 		settings?.blockStatesEditingEnabled ?? true;
+
+	const hasStyleLayers = settings?.hasStyleLayers;
 
 	const mediaUploadHandler = useSelect( ( select ) => {
 		const { canUser } = select( coreStore );
@@ -77,6 +80,7 @@ function useServerData( settings?: GlobalStylesEditorSettings ) {
 			},
 			__experimentalDiscussionSettings,
 			mediaUpload: mediaUploadHandler,
+			hasStyleLayers,
 		};
 	}, [
 		__unstableResolvedAssets,
@@ -84,6 +88,7 @@ function useServerData( settings?: GlobalStylesEditorSettings ) {
 		gradients,
 		__experimentalDiscussionSettings,
 		mediaUploadHandler,
+		hasStyleLayers,
 	] );
 
 	return {

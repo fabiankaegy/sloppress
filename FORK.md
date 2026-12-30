@@ -510,6 +510,28 @@ Tests: `tests/phpunit/tests/bits/`, `tests/phpunit/tests/rest-api/rest-bits-cont
 
 **Tests:** `tests/phpunit/tests/blocks/Blocks_ImageSizes_Test.php`.
 
+### The CSS of a theme wins because of its layer
+
+**Intent:** What a theme author writes wins over WordPress without `!important`, doubled classes or a special order of files, and what a person chooses at a block still wins over the theme. It is for themes that opt in with `add_theme_support( 'css-layers' )`. For all others, the page stays the same byte for byte.
+
+- **Four layers:** `base`, `blocks`, `components` and `utilities`. WordPress writes into the sublayer `wp` of each, such as `blocks.wp`, so CSS directly in a layer is always stronger. The order is printed once, before all other CSS.
+- **What is where:** `base.wp` has the variables of `theme.json`. `blocks.wp` has the CSS of blocks and plugins, and the root and element styles. `components.wp` has the styles for blocks from `theme.json` and Styles, and block styles. `utilities.wp` has the block supports and the classes for presets, which need no `!important` there. Additional CSS has no layer, so it is the last word.
+- **The margins of a layout are in `utilities.wp`:** those that center a block, and those that are 0 for the first one or in a row (`_wp_split_layout_margins()`). So the space above a heading is one rule in a theme. Before, they were `!important`, and in a layer that would even win over the one of a theme.
+- **The defaults of WordPress for single blocks,** such as the outline of a button, are with the CSS of the blocks. Otherwise they would win over the file of the theme for this block.
+- **The argument `layer`** of `wp_enqueue_style()`, `wp_add_inline_style()` and `wp_enqueue_block_style()` works in every theme. Browsers have no layer for a link, so it becomes an import in a style element, which loads just as early. A link with something that an import can not have, such as `integrity`, stays one.
+- **A forgotten stylesheet** of a theme with the support is in no layer, so it would be stronger than everything. With `WP_DEBUG`, there is a notice about it (`_wp_check_layers_of_theme_styles()`), and never about a plugin.
+- **Files by name:** `styles/blocks/core/image.css` of a theme loads with its block. There is nothing to register, and no content is parsed for it.
+- **The editor has the same layers** as the site, in every canvas and preview. A style in the settings of the editor has `layer` for that.
+- The guide `gutenberg/docs/how-to-guides/themes/cascade-layers.md` is for theme authors, with the way for an existing theme. `tools/slopfork/layers-demo` is a theme that uses all of it, and `layers-demo-before` is the same page without layers.
+
+**When syncing:** New CSS that WordPress prints needs a layer in `_wp_get_default_style_layer()`, or in the place that prints it. New CSS for the canvas in JavaScript needs one too, because CSS without a layer wins over the theme. A new rule for a layout with a margin of 0 has to match `_wp_split_layout_margins()` and `getLayeredStyles()`, which must do the same.
+
+**PHP:** `src/wp-includes/style-layers.php` has nearly everything. Small changes are in `class-wp-styles.php`, `functions.wp-styles.php`, `script-loader.php`, `global-styles-and-settings.php`, `class-wp-duotone.php`, `block-supports/settings.php`, `view-transitions.php`, `blocks.php`, `block-editor.php` and `default-filters.php` next to it, and in `src/wp-admin/includes/editor-canvas.php`.
+
+**JavaScript:** `getLayeredStyles()` in `gutenberg/packages/global-styles-engine/src/core/render.tsx`, `wrap-in-layer.ts` in `block-editor/src/utils/transform-styles/`, and small changes for the setting `hasStyleLayers` in `block-editor`, `editor`, `edit-site`, `global-styles-ui` and `lazy-editor`.
+
+**Tests:** `tests/phpunit/tests/dependencies/styleLayers.php`, `tests/e2e/specs/style-layers.test.js` with the demo theme, `block-editor/src/utils/test/wrap-in-layer.ts`, and "a stylesheet for each layer" in `global-styles-engine/src/test/render.test.ts`.
+
 ### Pages of the site move into each other
 
 **Intent:** A visitor clicks a link and the next page is there at once, and the picture of a post grows from the list into the post, and back. Every page is still a normal page load, so scripts for statistics, consent, chats and embeds work as before, and links work without JavaScript. A router for the whole page was measured first: it was slower on a slow phone, and most of these scripts stopped working.

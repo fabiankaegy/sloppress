@@ -597,17 +597,21 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 		if ( 'svgs' === ( $style['__unstableType'] ?? '' ) ) {
 			$svgs .= $style['assets'];
 		} else {
-			$css[] = isset( $style['baseURL'] ) ? _wp_normalize_relative_css_links( $style['css'], $style['baseURL'] ) : $style['css'];
+			$rules = isset( $style['baseURL'] ) ? _wp_normalize_relative_css_links( $style['css'], $style['baseURL'] ) : $style['css'];
+			$css[] = _wp_wrap_in_style_layer( $rules, $style['layer'] ?? '' );
 		}
 	}
+	// The same layers as in the editor.
+	$components = wp_has_style_layers() ? 'components.wp' : '';
+	$supports   = wp_has_style_layers() ? 'utilities.wp' : '';
 	// The styles and filters of the rendered blocks.
 	WP_Duotone::output_block_styles();
 	ob_start();
 	WP_Duotone::output_footer_assets();
 	$svgs .= ob_get_clean();
-	$css[] = implode( "\n", (array) wp_styles()->get_data( 'block-style-variation-styles', 'after' ) );
-	$css[] = wp_style_engine_get_stylesheet_from_context( 'block-supports' );
-	$css[] = implode( "\n", (array) wp_styles()->get_data( 'wp-block-custom-css', 'after' ) );
+	$css[] = _wp_wrap_in_style_layer( implode( "\n", (array) wp_styles()->get_data( 'block-style-variation-styles', 'after' ) ), $components );
+	$css[] = _wp_wrap_in_style_layer( wp_style_engine_get_stylesheet_from_context( 'block-supports' ), $supports );
+	$css[] = _wp_wrap_in_style_layer( implode( "\n", (array) wp_styles()->get_data( 'wp-block-custom-css', 'after' ) ), $supports );
 	$css[] = ':where(.block-editor-iframe__body){display:flow-root;}.is-root-container{display:flow-root;}';
 	$css[] = ':root :where(.editor-styles-wrapper)::after{content:"";display:block;height:40vh;}';
 	$css[] = '[data-wp-canvas-rest]{height:60vh;border-radius:2px;background:linear-gradient(currentColor,transparent);opacity:.06;}';
@@ -633,15 +637,16 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 		$root_classes .= " $layout_class wp-block-post-content-$layout_class" . ( $align ? " align$align" : '' );
 		$root_classes .= isset( $layout['justifyContent'] ) ? ' is-content-justification-' . _wp_to_kebab_case( $layout['justifyContent'] ) : '';
 
-		$css[] = wp_get_layout_style( '.editor-visual-editor__post-title-wrapper', $fallback, $has_gap );
+		$css[] = _wp_wrap_in_style_layer( wp_get_layout_style( '.editor-visual-editor__post-title-wrapper', $fallback, $has_gap ), $supports );
 		// The width comes from the theme when the template does not have it at its first level.
-		$css[] = wp_get_layout_style( $root, 'default' === $type && ! $template['is_root'] ? $fallback : $layout + $fallback, $has_gap );
+		$css[] = _wp_wrap_in_style_layer( wp_get_layout_style( $root, 'default' === $type && ! $template['is_root'] ? $fallback : $layout + $fallback, $has_gap ), $supports );
 		if ( $align ) {
 			$width = 'full' === $align ? 'none' : 'var(--wp--style--global--wide-size)';
-			$css[] = ".is-root-container.align$align{max-width:$width;margin-left:auto;margin-right:auto;}" .
+			$rules = ".is-root-container.align$align{max-width:$width;margin-left:auto;margin-right:auto;}" .
 				".is-root-container.align$align:where(.is-layout-flow) > :not(.alignleft):not(.alignright){max-width:$width;}";
+			$css[] = _wp_wrap_in_style_layer( $rules, $supports );
 		}
-		$css[] = wp_get_layout_style( $root, $layout, $has_gap, $attributes['style']['spacing']['blockGap'] ?? null );
+		$css[] = _wp_wrap_in_style_layer( wp_get_layout_style( $root, $layout, $has_gap, $attributes['style']['spacing']['blockGap'] ?? null ), $supports );
 	} else {
 		$root_classes .= ' is-layout-flow';
 	}
@@ -661,7 +666,7 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 	}
 
 	$canvas = '<!DOCTYPE html><html class="block-editor-iframe__html" data-wp-canvas' . ( $is_complete ? '' : '="start"' ) . ( is_rtl() ? ' dir="rtl"' : '' ) . '><head><meta charset="utf-8">' .
-		'<style>html{height:auto!important;min-height:100%}:where(body){margin:0;background-color:white}</style>' .
+		'<style>html{height:auto!important;min-height:100%}@layer wp-canvas{:where(body){margin:0;background-color:white}}</style>' .
 		$settings['__unstableResolvedAssets']['styles'] . _wp_get_editor_canvas_compatibility_styles() .
 		'</head><body class="' . esc_attr( $body_classes ) . '" inert>' .
 		'<style>' . str_replace( '</style', '<\/style', implode( "\n", $css ) ) . '</style>' .

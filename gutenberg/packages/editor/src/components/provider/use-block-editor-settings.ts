@@ -103,6 +103,7 @@ const BLOCK_EDITOR_SETTINGS = [
 	'disableCustomSpacingSizes',
 	'disableCustomGradients',
 	'disableLayoutStyles',
+	'hasStyleLayers',
 	'enableCustomLineHeight',
 	'enableCustomSpacing',
 	'enableCustomUnits',

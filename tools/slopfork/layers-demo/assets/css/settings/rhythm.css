@@ -1,0 +1,5 @@
+/* The space above each kind of block. The one for all others is `blockGap` in theme.json. */
+:root {
+	--space-heading: 3.5rem;
+	--space-media: 3rem;
+}

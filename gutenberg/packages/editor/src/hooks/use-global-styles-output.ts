@@ -17,16 +17,20 @@ export function useGlobalStylesOutputWithConfig(
 	mergedConfig: Parameters< typeof generateGlobalStyles >[ 0 ] = {},
 	disableRootPadding = false
 ) {
-	const { disableLayoutStyles, getBlockStyles } = useSelect( ( select ) => {
-		const { getEditorSettings } = select( editorStore );
-		const { getBlockStyles: getBlockStylesSelector } =
-			select( blocksStore );
-		const settings = getEditorSettings();
-		return {
-			disableLayoutStyles: !! settings?.disableLayoutStyles,
-			getBlockStyles: getBlockStylesSelector,
-		};
-	}, [] );
+	const { disableLayoutStyles, getBlockStyles, hasStyleLayers } = useSelect(
+		( select ) => {
+			const { getEditorSettings } = select( editorStore );
+			const { getBlockStyles: getBlockStylesSelector } =
+				select( blocksStore );
+			const settings = getEditorSettings();
+			return {
+				disableLayoutStyles: !! settings?.disableLayoutStyles,
+				getBlockStyles: getBlockStylesSelector,
+				hasStyleLayers: !! settings?.hasStyleLayers,
+			};
+		},
+		[]
+	);
 
 	return useMemo( () => {
 		if ( ! mergedConfig?.styles || ! mergedConfig?.settings ) {
@@ -39,12 +43,14 @@ export function useGlobalStylesOutputWithConfig(
 			disableLayoutStyles,
 			disableRootPadding,
 			getBlockStyles,
+			hasStyleLayers,
 		} );
 	}, [
 		mergedConfig,
 		disableLayoutStyles,
 		disableRootPadding,
 		getBlockStyles,
+		hasStyleLayers,
 	] );
 }
 
