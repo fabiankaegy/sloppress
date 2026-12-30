@@ -413,13 +413,12 @@ class WP_Admin_App_Dashboard {
 	 *
 	 * @see wp_welcome_panel()
 	 *
-	 * @return array The version, the background, and the URLs.
+	 * @return array The version and the URLs.
 	 */
 	private static function get_welcome_panel() {
 		$is_block_theme = wp_is_block_theme();
 		return array(
 			'version'      => explode( '-', wp_get_wp_version() )[0],
-			'background'   => (string) file_get_contents( ABSPATH . 'wp-admin/images/dashboard-background.svg' ),
 			'isBlockTheme' => $is_block_theme,
 			'customizeUrl' => ! $is_block_theme && current_user_can( 'customize' ) ? wp_customize_url() : null,
 		);

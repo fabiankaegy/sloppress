@@ -6,7 +6,6 @@ import type { WelcomeData } from './types';
 
 interface Step {
 	icon: typeof brush;
-	title: string;
 	text: string;
 	label: string;
 	href: string | null;
@@ -18,53 +17,46 @@ const getSteps = (
 ): Step[] => [
 	{
 		icon: pencil,
-		title: __( 'Author rich content with blocks and patterns' ),
+		label: __( 'Add a new page' ),
 		text: __(
 			'Block patterns are pre-configured block layouts. Use them to get inspired or create new pages in a flash.'
 		),
-		label: __( 'Add a new page' ),
 		href: `${ adminUrl }post-new.php?post_type=page`,
 	},
 	...( isBlockTheme
 		? [
 				{
 					icon: layout,
-					title: __( 'Customize your entire site with block themes' ),
+					label: __( 'Edit templates' ),
 					text: __(
 						'Design everything on your site — from the header down to the footer, all using blocks and patterns.'
 					),
-					label: __( 'Edit templates' ),
 					href: `${ adminUrl }themes.php?page=templates`,
 				},
 				{
 					icon: brush,
-					title: __(
-						'Switch up your site’s look & feel with Styles'
-					),
+					label: __( 'Edit styles' ),
 					text: __(
 						'Tweak your site, or give it a whole new look! Get creative — how about a new color palette or font?'
 					),
-					label: __( 'Edit styles' ),
 					href: `${ adminUrl }themes.php?page=styles`,
 				},
 			]
 		: [
 				{
 					icon: layout,
-					title: __( 'Start customizing' ),
+					label: __( 'Open the Customizer' ),
 					text: __(
 						'Configure your site’s logo, header, menus, and more in the Customizer.'
 					),
-					label: __( 'Open the Customizer' ),
 					href: customizeUrl,
 				},
 				{
 					icon: brush,
-					title: __( 'Discover a new way to build your site.' ),
+					label: __( 'Learn about block themes' ),
 					text: __(
 						'There is a new kind of WordPress theme, called a block theme, that lets you build the site you’ve always wanted — with blocks and styles.'
 					),
-					label: __( 'Learn about block themes' ),
 					href: __(
 						'https://wordpress.org/documentation/article/block-themes/'
 					),
@@ -106,13 +98,7 @@ export function Welcome( {
 			/>
 			{ panel ? (
 				<>
-					<div className="admin-app__welcome-banner">
-						<div
-							aria-hidden="true"
-							dangerouslySetInnerHTML={ {
-								__html: panel.background,
-							} }
-						/>
+					<header>
 						<h2>{ __( 'Welcome to WordPress!' ) }</h2>
 						<a href="about.php">
 							{ sprintf(
@@ -121,22 +107,19 @@ export function Welcome( {
 								panel.version
 							) }
 						</a>
-					</div>
+					</header>
 					<ul>
-						{ getSteps( panel, adminUrl ).map(
-							( { icon, title, text, label, href } ) => (
-								<li key={ title }>
+						{ getSteps( panel, adminUrl )
+							.filter( ( { href } ) => href )
+							.map( ( { icon, label, text, href } ) => (
+								<li key={ label }>
 									<Icon icon={ icon } />
 									<div>
-										<h3>{ title }</h3>
+										<a href={ href! }>{ label }</a>
 										<p>{ text }</p>
-										{ href && (
-											<a href={ href }>{ label }</a>
-										) }
 									</div>
 								</li>
-							)
-						) }
+							) ) }
 					</ul>
 				</>
 			) : (

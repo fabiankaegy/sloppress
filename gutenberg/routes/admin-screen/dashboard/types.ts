@@ -20,8 +20,6 @@ export interface Widget {
 
 export interface WelcomeData {
 	version: string;
-	/** An SVG. */
-	background: string;
 	isBlockTheme: boolean;
 	customizeUrl: string | null;
 }
