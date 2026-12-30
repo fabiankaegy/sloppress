@@ -28,7 +28,12 @@ import {
 } from '../dataviews/store/private-selectors';
 import { unlock } from '../lock-unlock';
 import { STORE_NAME } from './constants';
-import type { EditingMode, EditingView, EditorState } from './types';
+import type {
+	EditingMode,
+	EditingView,
+	EditorState,
+	HistoryStep,
+} from './types';
 import { getFieldsViewSetting } from './utils/fields-view';
 
 const EMPTY_INSERTION_POINT = {
@@ -807,4 +812,15 @@ export function getPostContentLockMessage(
  */
 export function getFieldsView( state: EditorState ) {
 	return getFieldsViewSetting( state );
+}
+
+/**
+ * Returns the last step in the undo history, which is set right before it
+ * happens.
+ *
+ * @param state Global application state.
+ * @return The step, a new object for each one.
+ */
+export function getHistoryStep( state: EditorState ): HistoryStep | null {
+	return state.historyStep;
 }
