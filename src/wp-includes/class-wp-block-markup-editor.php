@@ -1090,21 +1090,44 @@ final class WP_Block_Markup_Editor {
 			$count += $found;
 			return $text;
 		};
-		$in_all   = static function ( $value, $key ) use ( &$in_all, $in_html, $in_plain ) {
-			if ( is_array( $value ) ) {
-				$new = array();
-				foreach ( $value as $inner_key => $inner_value ) {
-					$new[ $inner_key ] = $in_all( $inner_value, $inner_key );
-				}
-				return $new;
-			}
-			if ( ! is_string( $value ) ) {
-				return $value;
-			}
-			return in_array( $key, array( 'alt', 'title', 'placeholder' ), true ) ? $in_plain( $value ) : ( in_array( $key, array( 'content', 'text', 'caption', 'citation', 'label', 'value', 'summary' ), true ) ? $in_html( $value ) : $value );
-		};
-
 		$changes = array();
+		foreach ( self::get_attribute_texts( $block_type, $attributes ) as list( $path, $value, $format ) ) {
+			$new = 'html' === $format ? $in_html( $value ) : ( 'plain' === $format ? $in_plain( $value ) : $value );
+			if ( $new !== $value ) {
+				$changes += array( $path[0] => $attributes[ $path[0] ] );
+				_wp_array_set( $changes, $path, $new );
+			}
+		}
+		return $changes;
+	}
+
+	/**
+	 * Returns the texts in the attributes of a block that people write, and the addresses of links.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Type $block_type Block type.
+	 * @param array         $attributes Attributes.
+	 * @return array[] For each text, where it is as a list of keys, its value, and `html`, `plain` or `url`.
+	 */
+	private static function get_attribute_texts( WP_Block_Type $block_type, array $attributes ): array {
+		$texts = array();
+		$walk  = static function ( $value, array $path ) use ( &$walk, &$texts ): void {
+			if ( is_array( $value ) ) {
+				foreach ( $value as $key => $inner_value ) {
+					$walk( $inner_value, array_merge( $path, array( $key ) ) );
+				}
+			} elseif ( is_string( $value ) ) {
+				$key = end( $path );
+				if ( in_array( $key, array( 'alt', 'title', 'placeholder' ), true ) ) {
+					$texts[] = array( $path, $value, 'plain' );
+				} elseif ( in_array( $key, array( 'content', 'text', 'caption', 'citation', 'label', 'value', 'summary' ), true ) ) {
+					$texts[] = array( $path, $value, 'html' );
+				} elseif ( in_array( $key, array( 'url', 'href' ), true ) ) {
+					$texts[] = array( $path, $value, 'url' );
+				}
+			}
+		};
 		foreach ( WP_Block_Type_Details::get_attribute_schemas( $block_type ) as $name => $schema ) {
 			$value  = $attributes[ $name ] ?? null;
 			$source = $schema['source'] ?? '';
@@ -1113,13 +1136,87 @@ final class WP_Block_Markup_Editor {
 			if ( null === $value || 'slots' === $name || ( is_array( $value ) && 'query' !== $source && ! ( 'core/block' === $block_type->name && 'content' === $name ) ) ) {
 				continue;
 			}
-			$is_rich = 'rich-text' === ( $schema['type'] ?? '' ) || in_array( $source, array( 'rich-text', 'html', 'raw' ), true );
-			$new     = $is_rich && is_string( $value ) ? $in_html( $value ) : $in_all( $value, $name );
-			if ( $new !== $value ) {
-				$changes[ $name ] = $new;
+			if ( is_string( $value ) && ( 'rich-text' === ( $schema['type'] ?? '' ) || in_array( $source, array( 'rich-text', 'html', 'raw' ), true ) ) ) {
+				$texts[] = array( array( $name ), $value, 'html' );
+			} else {
+				$walk( $value, array( $name ) );
 			}
 		}
-		return $changes;
+		return $texts;
+	}
+
+	/**
+	 * Goes through all blocks in the order of the content, with their texts, and changes some of these.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param callable $callback Gets the block, its texts, and why it can not be changed, or an empty string. The texts are the
+	 *                           ones of `get_attribute_texts()`. HTML outside of blocks is a block without a name, with one
+	 *                           text. A block whose texts nobody knows has none. Returns the new texts by the index of the old
+	 *                           ones, or an empty array. The last argument has the names of the blocks around it.
+	 * @return string|WP_Error Block markup, or an error with a message for each problem.
+	 */
+	public function map_texts( callable $callback ) {
+		$this->errors   = new WP_Error();
+		$this->accepted = array( $this->content );
+		$changes        = array();
+		$walk           = function ( array $block, $lock, array $parents ) use ( &$walk, &$changes, $callback ): void {
+			$name       = $block['name'];
+			$block_type = null === $name ? null : WP_Block_Type_Registry::get_instance()->get_registered( $name );
+			$result     = $block_type ? $this->read_attributes( $block ) : array();
+			$problem    = $result['problem']['code'] ?? '';
+			$reason     = '';
+			if ( null === $name ) {
+				$texts = array( array( array(), $block['markup'][0], 'html' ) );
+			} else {
+				$texts = $block_type ? self::get_attribute_texts( $block_type, $result['attributes'] ) : array();
+				if ( ! $block_type || ! WP_Block_Type_Details::can_create( $name ) || 'not_checked' === $problem ) {
+					$reason = __( 'This block can only be changed in the editor.' );
+				} elseif ( 'invalid_markup' === $problem ) {
+					$reason = __( 'This block is broken. Open it in the editor to repair it.' );
+				}
+			}
+			$content_attributes = wp_list_filter( $block_type->attributes ?? array(), array( 'role' => 'content' ) );
+			$is_content         = ! array_diff_key( array_flip( array_unique( array_map( static fn( array $text ): string => (string) ( $text[0][0] ?? '' ), $texts ) ) ), $content_attributes );
+			if ( ! empty( $block['attributes']['lock']['edit'] ) || ( 'contentOnly' === $lock && null !== $name && ! $is_content ) ) {
+				$reason = __( 'Someone locked this block, so that it stays as it is.' );
+			}
+
+			$new = $callback( $block, $texts, $reason, $parents );
+			if ( $new ) {
+				$attributes = array();
+				foreach ( $new as $index => $value ) {
+					$path = $texts[ $index ][0];
+					if ( ! $path ) {
+						$attributes = $value;
+						break;
+					}
+					$attributes += array( $path[0] => $result['attributes'][ $path[0] ] );
+					_wp_array_set( $attributes, $path, $value );
+				}
+				$changes[ $block['ref'] ] = $attributes;
+			}
+			foreach ( $block['innerBlocks'] as $inner_block ) {
+				$walk( $inner_block, $block['attributes']['templateLock'] ?? $lock, array_merge( $parents, array( $name ) ) );
+			}
+		};
+		foreach ( $this->tree['innerBlocks'] as $block ) {
+			$walk( $block, $this->get_template_lock( array() ), array() );
+		}
+		foreach ( $changes as $ref => $attributes ) {
+			if ( is_string( $attributes ) ) {
+				$block           = &$this->get_block( self::find_in( $this->tree, $ref ) );
+				$block['markup'] = array( $attributes );
+				unset( $block );
+			} else {
+				$this->update( compact( 'ref', 'attributes' ), 'content' );
+			}
+		}
+		$content = WP_Block_Markup_Tree::serialize( $this->tree );
+		if ( $changes && ! $this->errors->has_errors() ) {
+			$this->check( $content );
+		}
+		return $this->errors->has_errors() ? $this->errors : $content;
 	}
 
 	/**

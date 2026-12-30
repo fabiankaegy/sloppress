@@ -29,6 +29,7 @@ const _WP_CLASS_FILES = array(
 	'WP_Abilities_Pattern_Create'   => '/abilities/class-wp-abilities-pattern-create.php',
 	'WP_Abilities_Styles'           => '/abilities/class-wp-abilities-styles.php',
 	'WP_Abilities_Uses'             => '/abilities/class-wp-abilities-uses.php',
+	'WP_Abilities_Value_Update'     => '/abilities/class-wp-abilities-value-update.php',
 	'WP_Ability_Approval'           => '/class-wp-ability-approval.php',
 	'WP_Ability_Content_Check'      => '/class-wp-ability-content-check.php',
 	'WP_Ability_Question'           => '/class-wp-ability-question.php',

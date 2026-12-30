@@ -92,6 +92,8 @@ class Tests_Abilities_API_WpAbilityQuestions extends WP_UnitTestCase {
 			'core/settings-update',
 			// It is a text without any HTML.
 			'core/gap-record',
+			// It refuses HTML, shortcodes and addresses in the new value.
+			'core/value-update',
 		);
 		$missing = array();
 		foreach ( wp_get_abilities() as $ability ) {

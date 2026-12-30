@@ -96,27 +96,7 @@ function wp_admin_app_save_site_fact( $fact ) {
 		return array( 'errors' => $errors );
 	}
 
-	$facts = wp_get_site_facts();
-	if ( '' === $key ) {
-		// Readable in every script, as `phone` or `電話`. PHP would turn a number into another type.
-		$base = urldecode( sanitize_title( $label, 'fact' ) );
-		$base = is_numeric( $base ) ? "fact-$base" : $base;
-		$key  = $base;
-		// Also not the one of a deleted fact, because its texts would change.
-		for ( $number = 2; isset( $facts[ $key ] ); $number++ ) {
-			$key = "$base-$number";
-		}
-	}
-	$facts[ $key ] = array(
-		'key'     => $key,
-		'label'   => $label,
-		'value'   => $value,
-		'removed' => false,
-	);
-	uasort( $facts, static fn( $a, $b ) => strnatcasecmp( remove_accents( $a['label'] ), remove_accents( $b['label'] ) ) );
-	update_option( 'site_facts', $facts );
-
-	return array( 'key' => $key );
+	return array( 'key' => wp_save_site_fact( $label, $value, $key ) );
 }
 
 /**

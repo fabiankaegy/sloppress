@@ -446,7 +446,7 @@ final class WP_Run_Worker {
 				$depth = count( $GLOBALS['_wp_switched_stack'] ?? array() );
 				try {
 					// All slices are one change, so that everything that the run did can be undone together, no matter which request works.
-					$work   = static fn() => WP_Change_Log::run( $run->get_change_id(), static fn() => call_user_func( $type['callback'], $run ), '', true );
+					$work   = static fn() => WP_Change_Log::run( $run->get_change_id(), static fn() => call_user_func( $type['callback'], $run ), $run->title, true );
 					$result = WP_Run_Owner::run_as( $run, $work );
 				} finally {
 					// The end of a slice can come while the callback is on another site of the network.

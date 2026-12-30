@@ -554,6 +554,37 @@ class Tests_Changes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * What a run takes back is not what its title says.
+	 *
+	 * @covers WP_Run_Worker
+	 */
+	public function test_a_change_has_the_title_of_its_run() {
+		$post = self::create();
+		$old  = $post->post_content;
+		wp_run_as_change( 'before', static fn() => self::update( $post->ID, array( 'post_content' => 'Before the run' ) ) );
+		$other = self::create();
+		wp_register_run_type(
+			'test/title',
+			array(
+				'callback'            => static function () use ( $other ): bool {
+					self::update( $other->ID, array( 'post_content' => 'By the run' ) );
+					return wp_undo_change( 'before' )['is_done'];
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
+		add_filter( 'pre_http_request', static fn() => new WP_Error( 'no', 'timed out' ) );
+		$run = wp_work_on_run( wp_start_run( 'test/title', array(), array( 'title' => 'Fix the opening hours' ) ) );
+		wp_unregister_run_type( 'test/title' );
+
+		$this->assertSame( 'completed', $run->state );
+		$this->assertSame( 'Fix the opening hours', wp_get_changes( $run->get_change_id() )[0]['title'] );
+		$this->assertSame( $old, get_post( $post->ID )->post_content );
+		$revisions = wp_get_post_revisions( $post->ID );
+		$this->assertSame( 'Undone', get_metadata( 'post', reset( $revisions )->ID, WP_Abilities_Content_Blocks::SUMMARY_KEY, true ) );
+	}
+
+	/**
 	 * Plugins do these actions too, and some leave out an argument that is new.
 	 */
 	public function test_actions_with_only_an_id_are_no_fatal_error() {

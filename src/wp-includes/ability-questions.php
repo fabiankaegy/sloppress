@@ -445,6 +445,7 @@ function _wp_add_core_ability_questions( array $args, string $name ): array {
 		'core/content-blocks-undo'        => array( $needs_for_post, $describe_blocks, $get_scope ),
 		// It asks once for all of them on its own, and says there what WP_Ability_Content_Check finds.
 		'core/content-blocks-update-many' => array( false ),
+		'core/value-update'               => array( false ),
 		'core/styles-update'              => array(
 			true,
 			static function ( $input ) use ( $check ): string {

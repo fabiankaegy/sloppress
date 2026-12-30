@@ -1141,9 +1141,11 @@ final class WP_Abilities_Content_Blocks {
 	 * @param string  $content New content, with the footnotes in its text.
 	 * @param string  $summary What changed.
 	 * @param string  $title   Optional. New title. Without it, the title stays.
+	 * @param string  $excerpt Optional. New excerpt. Without it, the excerpt stays.
+	 * @param array   $fields  Optional. New values of meta by their key. The user has to be allowed to edit them. Default empty array.
 	 * @return int|WP_Error ID of the revision, 0 if there are no revisions, or an error if nothing was saved.
 	 */
-	public static function save( WP_Post $post, string $content, string $summary, ?string $title = null ) {
+	public static function save( WP_Post $post, string $content, string $summary, ?string $title = null, ?string $excerpt = null, array $fields = array() ) {
 		$parts = WP_Block_Footnotes::split( $content, WP_Block_Footnotes::get_notes( $post->ID ), $post->post_type );
 		if ( is_wp_error( $parts ) ) {
 			return $parts;
@@ -1152,7 +1154,7 @@ final class WP_Abilities_Content_Blocks {
 			array(
 				'post_title'   => $title ?? $post->post_title,
 				'post_content' => $parts['content'],
-				'post_excerpt' => $post->post_excerpt,
+				'post_excerpt' => $excerpt ?? $post->post_excerpt,
 			)
 		);
 		if ( $error ) {
@@ -1187,9 +1189,8 @@ final class WP_Abilities_Content_Blocks {
 					'ID'           => $post->ID,
 					'post_content' => $parts['content'],
 					'post_title'   => $title ?? $post->post_title,
-				) + ( $parts['notes'] || WP_Block_Footnotes::get_notes( $post->ID ) ? array(
-					'meta_input' => array( WP_Block_Footnotes::META_KEY => WP_Block_Footnotes::encode( $parts['notes'] ) ),
-				) : array() )
+					'meta_input'   => $fields + ( $parts['notes'] || WP_Block_Footnotes::get_notes( $post->ID ) ? array( WP_Block_Footnotes::META_KEY => WP_Block_Footnotes::encode( $parts['notes'] ) ) : array() ),
+				) + ( null === $excerpt ? array() : array( 'post_excerpt' => $excerpt ) )
 			),
 			true
 		);

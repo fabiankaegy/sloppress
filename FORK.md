@@ -719,7 +719,7 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 **Intent:** "Sorry, wrong number. Undo all of it." A request to an agent can change posts, a template and the styles in many steps. All of them have the same ID, and `wp_undo_change()` takes them back together. That is what makes it safe to let an agent work.
 
 - **WordPress notes it, not the abilities.** `wp_run_as_change( $id, $callback )` runs something as a change. Hooks of core note what each field was before: of posts, also templates, patterns and styles, their terms, their meta that people can edit, categories and other terms, and settings. So nothing has to be done for a new ability or a plugin.
-- **The ID** is the one of the outermost work. A run is one change in all of its slices, with the ID of the request that started it, or with its own. What an app does without an ID is one change for each of its calls (`wp_get_ability_callers()`), because apps do not say which calls belong together. The app knows it, so undoing takes several IDs. What people do themselves in the admin is not noted.
+- **The ID** is the one of the outermost work. A run is one change in all of its slices, with the ID of the request that started it, or with its own. What an app does without an ID is one change for each of its calls (`wp_get_ability_callers()`), because apps do not say which calls belong together. The app knows it, so undoing takes several IDs. What people do themselves in the admin is not noted. The title of a run is the one of its change, so that somebody still knows later which one it was.
 - **Undoing goes from the newest to the oldest, and compares each field.** It goes back only if it still has the value of the change. Otherwise it stays, and is named with the reason. The rest of the same post still goes back. The rights are the ones that the person has now.
 - **It can publish.** Undoing "back to draft" or "to the trash" makes a post public again, so `core/change-undo` asks the person first (`wp_ask_person()`). `wp_undo_change()` does not ask: who calls it from PHP has to.
 - **Block by block.** With several requests on one page, undoing an older one must not take back a newer one, or what a person wrote. So the log has the content before the request and right after it, and a block goes back only if it is still as the request left it. The names of the others are in `blocks`, with the link to the revision that shows what the request did. Global styles go back key by key. When a person changes something between two steps of the same request, that stays too. `WP_Block_Markup_Undo` does this, and a test with 300 random changes checks that its result is always valid.
@@ -779,6 +779,25 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 **Files:** `src/wp-includes/abilities/class-wp-abilities-many-items.php`, and `class-wp-content-change-question.php` next to it. Finding and saving are in `class-wp-abilities-content-blocks.php` and `class-wp-block-markup-editor.php`.
 
 **Tests:** `tests/phpunit/tests/abilities-api/wpRegisterCoreContentBlocksUpdateManyAbility.php`.
+
+### The same value in many places
+
+**Intent:** A price, a phone number or the opening hours change, and they are on 14 pages. `core/value-update` finds every place, shows it with its sentence, changes the chosen ones, and all of it can go back in one step. It needs no AI: a screen can use it in the same way as an agent.
+
+- **A value and not a text.** "240 €", "€240", "240,00 €" and "240 EUR" are the same, and so are 030 555 0100, +49 30 5550100 and `tel:+49305550100`, or "10–22 Uhr" and "10 am – 10 pm". Each place keeps its own way to write it. 240 is not found in 1.240 €, and a number without a unit is not chosen.
+- **A place is where someone would change it.** A synced pattern, a template part, a field or a site fact is one place, no matter how many pages show it. A phone number and the link around it belong together.
+- **It says when it is not sure.** What is in a quote, crossed out, one end of a range, in a draft, or a price in a post that is more than a year old, is in the list with the reason, but not chosen. Locked blocks, scripts, and the attributes of shortcodes can not be chosen. `elsewhere` has what only a person can change, such as widgets, the tagline and custom fields that WordPress does not know.
+- **It tells nobody what they can not see.** Somebody could ask for one word after another. So posts with a password, and fields that the REST API hides from this person, are left out. For a public post of somebody else, only what every visitor sees counts, and not a hidden block. Only administrators hear about the hidden fields of plugins.
+- **`position` says where the value is in its sentence,** so a screen must not search for it: "240 €" is also in "1.240 €", and a price can have a space that never breaks.
+- **What it does not find:** texts in images, and a calculation such as "twice 120 €". The description says so, because an agent must not say that it has changed everything.
+- **Only the text changes,** through the blocks (`WP_Block_Markup_Editor::map_texts()`), never by search and replace in HTML. After that, it looks again: if other places are different too, nothing is saved.
+- **A place has an ID from its text and its position.** When somebody changed that text after the search, or has the item open in the editor, it stays and is named. A change of another text in the same item does not matter.
+- **A site fact** can take over at the same time (`fact`). Then the texts show the value live. A title, a link, and a text that writes it in another way can not do that, and only get the new value. The question says so, and `live` has the number.
+- **The work and undoing** are the ones of "The same change in many items": one question, a run, and `core/change-undo`. 2,000 pages take 6 seconds to search, and 3 minutes to change, in nine requests of 20 seconds at most.
+
+**Files:** `class-wp-written-value.php` knows the ways to write a value, `class-wp-value-places.php` the places in one post, both in `src/wp-includes/`, and `abilities/class-wp-abilities-value-update.php` is the ability. Small changes are in `class-wp-block-markup-editor.php`, `class-wp-abilities-many-items.php` and `block-bindings/site-facts.php`, which has `wp_save_site_fact()` for the screen, too.
+
+**Tests:** `wpWrittenValue.php` and `wpValuePlaces.php` in `tests/phpunit/tests/blocks/`, and `tests/phpunit/tests/abilities-api/wpRegisterCoreValueUpdateAbility.php`.
 
 ### Admin app: the lists of posts
 
