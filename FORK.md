@@ -701,6 +701,28 @@ To try it without a key: `tools/slopfork/runs/simulated-ai/` has a provider that
 
 **Tests:** `tests/phpunit/tests/ai-client/Ai_Client_GenerateInRun_Test.php` and `Ai_Client_ResponsesModel_Test.php`, `Ai_Client_ResponsesSecurityReview_Test.php`, `Ai_Client_OpenAiTextPlugin_Test.php` and `Ai_Client_OpenAiTextSecurityReview_Test.php` next to it.
 
+### Conversations with an assistant
+
+**Intent:** Somebody asks for something, reads the answer, and says "and the other page too". The assistant knows what was said and done before. The person can add something while it works, stop it, and come back next week.
+
+- **A conversation is a chain of runs,** one for each thing that somebody says after an answer (a turn). Its ID is the one of the first run. So the limits, the questions, the stream, "Undo" and the page of a request are those of a run, there is no second system, and a conversation in which nothing happens has no open run.
+- **`wp_say_in_conversation()`** is the only way in. It adds to the turn that works, or starts the next one. Whoever calls it does not have to know which. A type has `is_conversation`, and its callback calls `wp_ai_client_answer_in_conversation()`.
+- **No word gets lost or comes twice.** The model gets what was added before its next step, and the log says before which one (`heard`). The turn closes itself before it ends (`closed`), and only when nothing was written since it has looked. The person's words only go into the log in the same way. So one of the two always sees the other. The database also has only one turn with each number.
+- **Only the person can read it,** and only when they are logged in with a browser: not an administrator, and not an app of the same person. For all others it does not exist (`WP_Run_Owner::can_read()`). Others still see that a request of this person changed a page. It is private from other people on the site, not from who runs the server or can take over your account.
+- **It stays until the person deletes it.** The questions, the words of both, and what was done stay. What tools returned, what they got, and the thoughts of the model are deleted at the end of each turn (`WP_Conversation::tidy()`). When PHP dies in that, the daily cleanup does it. `KEPT_EVENTS` is a list of what stays, so a new type of event is deleted until somebody adds it. What an ability does as a run of its own, such as a change of many items, stays for a week as always, or until the conversation is deleted.
+- **In a later turn,** the model has the words, its own text, and as JSON which ability it has used about what, such as `page:149`. It has no titles and no sentences of questions there, because somebody else can have written what is in them, and it would read like a word of WordPress. When it needs a content, it reads it again.
+- **When it gets too long,** the oldest turns are left out for the model, above 200 KB (`wp_conversation_max_size`). Nothing is summarized: that costs money, and could make a rule out of a sentence that was on a page. `forgets` says how many, so that the person gets to know it. When the provider refuses the first request of a turn, it gets half of that once.
+- **What it has seen:** `wp_conversation_has_seen()` knows each object that an ability has returned, changed or proposed. It reads the structure of a result, and never a text, custom fields or the attributes of a block, so a page can not add something to it. It says nothing about rights.
+- **The text of the model** is stored as it is. It is Markdown at most, and whoever shows it must not make HTML of it.
+- **Deleted person:** All of it is deleted, and never goes to the user who gets the posts. The erasure of personal data deletes it, too.
+- **The file with personal data** only says how many conversations there are, and from when to when, because an administrator can create and open that file. The person downloads the text of all of them in the assistant (`exportConversations()`).
+- **The list** is one query for any number of conversations.
+- PHP and JavaScript make the same items of the events, for a page that opens and for events that arrive live (`get_items()` and `createItems()`). Both have the same fixture.
+
+**Files:** `src/wp-includes/runs/class-wp-conversation.php`, `rest-api/endpoints/class-wp-rest-conversations-controller.php`, and `gutenberg/packages/runs/src/conversations.ts`. Small changes are in `runs.php`, `class-wp-run-store.php`, `class-wp-run-worker.php`, and in `class-wp-ai-client-run-agent.php`. The simulated provider has the type `simulated-ai/assistant`.
+
+**Tests:** `tests/phpunit/tests/runs/Runs_Conversation_Test.php`, `gutenberg/packages/runs/src/test/conversations.test.ts`, and scenario 15 of `tools/slopfork/runs/crash-test.php`.
+
 ### Change the look of the whole site
 
 **Intent:** "All headings in dark green" is one change in the global styles. `core/styles-get` and `core/styles-update` read and change them, for elements, blocks, their styles, sizes and states, and the values of tokens. Before, an agent wrote such a color into every template, or gave people CSS to paste.

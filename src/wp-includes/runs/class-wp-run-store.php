@@ -22,7 +22,7 @@
  * @access private
  *
  * @phpstan-type Run_Row array{
- *     id: string, type: string, state: string, user_id: string, input: string|null, context: string|null,
+ *     id: string, type: string, state: string, user_id: string, conversation: string|null, turn: string|null, input: string|null, context: string|null,
  *     saved: string|null, result: string|null, worker: string, worker_since: string, worker_seen: string,
  *     worker_until: string, wanted_until: string, needs_long: string, not_before: string, deaths: string, died_after: string, deaths_in_row: string, ticket: string, state_since: string, worked: string, created_gmt: string,
  *     ended_gmt: string|null, expires: string
@@ -43,7 +43,7 @@ final class WP_Run_Store {
 	 *
 	 * @since 7.3.0
 	 */
-	const DB_VERSION = 3;
+	const DB_VERSION = 4;
 
 	/**
 	 * Option with the version of the tables that this site has.
@@ -183,11 +183,13 @@ final class WP_Run_Store {
 	 * @param mixed       $data   Data of the event.
 	 * @param string|null $worker Token of the worker. Null for an event that is not from a worker.
 	 * @param string      $part   Optional. Path of the work inside of the run that it belongs to.
-	 * @return int Number of the event. 0 if the worker does not have the run anymore.
+	 * @param int|null    $after  Optional. Only when this is still the number of the last event, so that nothing can have
+	 *                            happened that the one who writes does not know.
+	 * @return int Number of the event. 0 if the worker does not have the run anymore, or if there is a newer event.
 	 *
 	 * @throws RuntimeException If the event can not be stored.
 	 */
-	public static function append( string $id, string $type, $data, ?string $worker = null, string $part = '' ): int {
+	public static function append( string $id, string $type, $data, ?string $worker = null, string $part = '', ?int $after = null ): int {
 		global $wpdb;
 
 		$json = wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION );
@@ -196,6 +198,10 @@ final class WP_Run_Store {
 		}
 
 		$guard = null === $worker ? '' : $wpdb->prepare( " AND r.worker = %s AND r.state = 'running'", $worker );
+
+		if ( null !== $after ) {
+			$guard .= $wpdb->prepare( ' AND %d = COALESCE( ( SELECT MAX( l.seq ) FROM %i l WHERE l.run_id = r.id ), 0 )', $after, $wpdb->run_events );
+		}
 
 		// Two writers can take the same number, such as a worker and somebody who answers. The key refuses the second one, or
 		// the database ends one of them, because each waits for the other. With another wait for each, they do not meet again.
@@ -893,7 +899,177 @@ final class WP_Run_Store {
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE ', $wpdb->runs ) . $where . $wpdb->prepare( ' ORDER BY created_gmt DESC, id LIMIT %d', $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
 		$runs = array_map( static fn( array $row ): WP_Run => new WP_Run( $row ), $rows );
 
-		return array_values( array_filter( $runs, static fn( WP_Run $run ): bool => WP_Run_Owner::can_work( $run ) && ( 'asking' !== $state || 'waiting' === $run->state || $run->get_questions() ) && ( '' === $search || false !== mb_stripos( $run->title, $search ) ) ) );
+		return array_values( array_filter( $runs, static fn( WP_Run $run ): bool => WP_Run_Owner::can_read( $run ) && ( 'asking' !== $state || 'waiting' === $run->state || $run->get_questions() ) && ( '' === $search || false !== mb_stripos( $run->title, $search ) ) ) );
+	}
+
+	/**
+	 * Returns the turns of a conversation, the oldest first.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string   $id      ID of the conversation.
+	 * @param int      $user_id ID of its owner.
+	 * @param int|null $before  Only those before this number.
+	 * @param int      $limit   Highest number of turns, the newest ones.
+	 * @return array<int, array<string, string|null>> The rows.
+	 * @phpstan-return list<Run_Row>
+	 */
+	public static function get_turns( string $id, int $user_id, ?int $before, int $limit ): array {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return array();
+		}
+		return array_reverse(
+			$wpdb->get_results(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE conversation = %s AND user_id = %d AND turn < %d ORDER BY turn DESC LIMIT %d', $wpdb->runs, $id, $user_id, $before ?? 4294967295, $limit ),
+				ARRAY_A
+			)
+		);
+	}
+
+	/**
+	 * Returns the newest turn of each conversation of a user, with what a list shows, in one query.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id ID of the user.
+	 * @param int $limit   Highest number.
+	 * @param int $offset  How many to leave out.
+	 * @return array<int, array<string, string|null>> The rows, with the title in `first_context`, the newest `progress` of
+	 *                                                one that works, and `asks` for one with a question that does not wait.
+	 */
+	public static function find_conversations( int $user_id, int $limit, int $offset ): array {
+		global $wpdb;
+
+		if ( ! self::is_installed() ) {
+			return array();
+		}
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT r.id, r.conversation, r.state, r.state_since, f.context AS first_context,
+				CASE WHEN r.state IN ( 'queued', 'running' ) THEN ( SELECT p.data FROM %i p WHERE p.run_id = r.id AND p.type = 'progress' ORDER BY p.seq DESC LIMIT 1 ) END AS progress,
+				CASE WHEN r.state IN ( 'queued', 'running' ) AND ( SELECT COUNT(*) FROM %i q WHERE q.run_id = r.id AND q.type = 'question' ) > ( SELECT COUNT(*) FROM %i a WHERE a.run_id = r.id AND a.type = 'answer' ) THEN 1 ELSE 0 END AS asks
+				FROM %i r JOIN %i f ON f.id = r.conversation
+				WHERE r.user_id = %d AND r.conversation IS NOT NULL AND NOT EXISTS ( SELECT 1 FROM %i n WHERE n.conversation = r.conversation AND n.turn > r.turn )
+				ORDER BY r.state_since DESC, r.id LIMIT %d OFFSET %d",
+				$wpdb->run_events,
+				$wpdb->run_events,
+				$wpdb->run_events,
+				$wpdb->runs,
+				$wpdb->runs,
+				$user_id,
+				$wpdb->runs,
+				$limit,
+				$offset
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * Counts the conversations of a user, for somebody who may not read them.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id ID of the user.
+	 * @return array{ count: int, first: string, last: string } The number, and when the first and the last turn began, in GMT.
+	 */
+	public static function count_conversations( int $user_id ): array {
+		global $wpdb;
+
+		$row = self::is_installed()
+			? $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT( DISTINCT conversation ) AS number, MIN( created_gmt ) AS first, MAX( created_gmt ) AS last FROM %i WHERE user_id = %d AND conversation IS NOT NULL', $wpdb->runs, $user_id ), ARRAY_A )
+			: null;
+		return array(
+			'count' => (int) ( $row['number'] ?? 0 ),
+			'first' => (string) ( $row['first'] ?? '' ),
+			'last'  => (string) ( $row['last'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Returns the runs that belong to one change, such as those that an ability has started in another run.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int    $user_id ID of the user.
+	 * @param string $change  ID of the change. See WP_Run::get_change_id().
+	 * @return array<int, array<string, string|null>> The rows.
+	 * @phpstan-return list<Run_Row>
+	 */
+	public static function find_of_change( int $user_id, string $change ): array {
+		global $wpdb;
+
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d AND conversation IS NULL AND context LIKE %s', $wpdb->runs, $user_id, '%"change":' . $wpdb->esc_like( (string) wp_json_encode( $change ) ) . '%' ), ARRAY_A );
+	}
+
+	/**
+	 * Replaces the data of an event of a run that is over.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id   ID of the run.
+	 * @param int    $seq  Number of the event.
+	 * @param mixed  $data The data.
+	 */
+	public static function set_event_data( string $id, int $seq, $data ): void {
+		global $wpdb;
+
+		$wpdb->update(
+			$wpdb->run_events,
+			array( 'data' => wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION ) ),
+			array(
+				'run_id' => $id,
+				'seq'    => $seq,
+			)
+		);
+	}
+
+	/**
+	 * Deletes some events of a run that is over.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id      ID of the run.
+	 * @param int[]  $numbers Numbers of the events.
+	 */
+	public static function delete_events( string $id, array $numbers ): void {
+		global $wpdb;
+
+		foreach ( array_chunk( array_map( 'intval', $numbers ), 500 ) as $chunk ) {
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE run_id = %s', $wpdb->run_events, $id ) . ' AND seq IN (' . implode( ',', $chunk ) . ')' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Only integers.
+		}
+	}
+
+	/**
+	 * Keeps a run that is over until somebody deletes it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param string $id ID of the run.
+	 */
+	public static function keep( string $id ): void {
+		global $wpdb;
+
+		// The text of an answer is in the log. A type can return all of the answer, with the thoughts of the model.
+		$row    = self::get( $id );
+		$result = $row && is_wp_error( WP_Run::decode( $row['result'] ?? '[]' ) ) ? $row['result'] : '';
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET saved = NULL, result = NULLIF( %s, '' ), expires = 0 WHERE id = %s", $wpdb->runs, $result, $id ) );
 	}
 
 	/**

@@ -55,6 +55,7 @@ const _WP_CLASS_FILES = array(
 	'WP_Pending_Login'              => '/class-wp-pending-login.php',
 	'WP_Public_Request'             => '/class-wp-public-request.php',
 	'WP_Removed_Html'               => '/class-wp-removed-html.php',
+	'WP_Conversation'               => '/runs/class-wp-conversation.php',
 	'WP_Run'                        => '/runs/class-wp-run.php',
 	'WP_Run_Host_Check'             => '/runs/class-wp-run-host-check.php',
 	'WP_Run_Owner'                  => '/runs/class-wp-run-owner.php',

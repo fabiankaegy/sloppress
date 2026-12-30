@@ -3,6 +3,7 @@ import type { Request, Run, RunContext, RunState, WatchOptions } from './types';
 import { wakeUp, watchRun as watch } from './watch-run';
 
 export type { Run, RunContext, RunEvent, RunQuestion, RunState } from './types';
+export * from './conversations';
 
 const PATH = '/wp/v2/runs';
 
