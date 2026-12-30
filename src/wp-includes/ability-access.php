@@ -507,7 +507,7 @@ function wp_get_ability_access_choices(): array {
 		'off'    => $get( __( 'Nothing' ), 'off', 'off', 'off', 'off', 'off' ),
 		'read'   => $get( __( 'Only read' ), 'allow', 'off', 'off', 'off' ),
 		'ask'    => $get( __( 'Ask before each change' ), 'allow', 'ask', 'ask', 'ask' ),
-		'review' => $get( __( 'Change drafts, nothing that visitors see' ), 'allow', 'allow', 'review', 'review' ),
+		'review' => $get( __( 'Change drafts, propose changes to what is published' ), 'allow', 'allow', 'review', 'review' ),
 		'draft'  => $get( __( 'Make changes, ask before visitors see them' ), 'allow', 'allow', 'ask', 'ask', 'ask', __( 'Also before deleting, and for users, settings and other sites.' ) ),
 		'all'    => $get( __( 'Everything without asking, except for users and deleting for good' ), 'allow', 'allow', 'allow', 'allow', 'allow' ),
 	);
@@ -711,6 +711,7 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 			'read'   => __( 'Read content' ),
 			'change' => __( 'Edit drafts' ),
 			'live'   => __( 'Change what visitors see' ),
+			'review' => __( 'Propose changes to what visitors see' ),
 			'delete' => __( 'Delete content' ),
 		),
 		'media'    => array( 'change' => __( 'Change media' ) ),
@@ -753,11 +754,12 @@ function wp_get_app_access_summary( WP_User $user, array $caller, array $scopes 
 					'group'   => $group,
 				)
 			);
-			if ( in_array( $limit['access'], array( 'review', 'off' ), true ) ) {
+			if ( 'off' === $limit['access'] ) {
 				$reasons[] = $limit['reason'];
 				continue;
 			}
 			$kind = $is_read ? 'read' : ( in_array( 'delete', $effects, true ) ? 'delete' : ( in_array( 'live', $effects, true ) ? 'live' : 'change' ) );
+			$kind = 'review' === $limit['access'] ? 'review' : $kind;
 			$word = $words[ $group ][ $kind ] ?? ( $is_read ? null : $words[ $group ]['change'] );
 			if ( 'plugins' === $word ) {
 				$plugins[ $limit['access'] ][] = _wp_get_plugin_name_of_ability( $ability );
@@ -907,6 +909,21 @@ function _wp_get_ability_not_allowed_error( WP_Ability $ability, array $limit, $
 }
 
 /**
+ * Returns the reason that an app gives for a change, as one line of plain text.
+ *
+ * It comes from outside, so it always shows as something that the app says.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $reason The reason.
+ * @return string The reason, with 200 characters at most.
+ */
+function _wp_get_reason_of_app( $reason ): string {
+	return is_string( $reason ) ? wp_html_excerpt( _wp_clean_question( sanitize_text_field( $reason ) ), 200, '…' ) : '';
+}
+
+/**
  * Asks the person before an agent does something.
  *
  * @since 7.3.0
@@ -944,12 +961,19 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 	$sentence = $details ? WP_Ability_Question::get_sentence( $details ) : $ability->describe( $input );
 	$who      = array_map( static fn( $caller ) => array( $caller['type'], $caller['id'] ?? '' ), $callers );
 	if ( empty( $callers[0]['name'] ) ) {
+		$name  = 'ai' === $callers[0]['type'] ? __( 'The assistant' ) : _wp_get_ability_caller_name( $callers[0] );
 		$asker = 'ai' === $callers[0]['type'] ? __( 'The assistant asks:' ) : __( 'An app asks:' );
 	} else {
 		// The app chose its name, so it is in quotes.
 		$name = _wp_quote_for_question( _wp_get_ability_caller_name( $callers[0] ) );
 		/* translators: %s: Name, in quotes. */
 		$asker = sprintf( 'ai' === $callers[0]['type'] ? __( '%s asks:' ) : __( 'The app %s asks:' ), $name );
+	}
+	$notes  = $scope ? array( __( 'It can then change this again without asking, until this request ends.' ) ) : array();
+	$reason = _wp_get_reason_of_app( is_array( $input ) ? ( $input['reason'] ?? '' ) : '' );
+	if ( '' !== $reason ) {
+		/* translators: 1: Name of an app. 2: Why it wants to do something, in its own words and in quotes. */
+		$notes[] = sprintf( __( '%1$s says why: %2$s' ), $name, _wp_quote_for_question( $reason ) );
 	}
 	return wp_ask_person(
 		array(
@@ -959,7 +983,7 @@ function _wp_ask_before_ability( WP_Ability $ability, $input ) {
 			'asker'     => $asker,
 			'sentence'  => $sentence,
 			'parts'     => $details ?? $ability->get_question_parts( $input ),
-			'note'      => $scope ? __( 'It can then change this again without asking, until this request ends.' ) : '',
+			'note'      => implode( ' ', $notes ),
 			'can_group' => $ability->can_group_question( $input ),
 			'button'    => $ability->get_button( $input ),
 			'subject'   => WP_Ability_Approval::get_subject( $ability, $input ),
@@ -1230,6 +1254,14 @@ function _wp_add_core_ability_access( array $args, string $name ): array {
 	);
 	if ( isset( $abilities[ $name ] ) ) {
 		$args['access'] = $abilities[ $name ];
+		if ( in_array( $name, array( 'core/content-create', 'core/content-update', 'core/content-blocks-update', 'core/content-blocks-undo' ), true ) ) {
+			$args['access']['review_callback'] = static fn( $input ) => _wp_propose_with_ability( $args['execute_callback'], $input );
+			if ( 'core/content-create' !== $name ) {
+				// Why it wants to change this, for the person who has to agree. The ability ignores it, and a long one is cut later.
+				// It has no description, because it is part of every conversation, and the name says enough.
+				$args['input_schema']['properties']['reason'] = array( 'type' => 'string' );
+			}
+		}
 	}
 	return $args;
 }

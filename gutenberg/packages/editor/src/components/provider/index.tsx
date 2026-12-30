@@ -22,6 +22,7 @@ import { createBlock, type TemplateItem } from '@wordpress/blocks';
 import type { EditorSettings, PostRecord } from '../../store/types';
 import withRegistryProvider from './with-registry-provider';
 import { store as editorStore } from '../../store';
+import { useProposal } from '../proposal';
 import useAutosaveNotice from './use-autosave-notice';
 import useBlockEditorSettings from './use-block-editor-settings';
 import { unlock } from '../../lock-unlock';
@@ -432,6 +433,7 @@ export const ExperimentalEditorProvider = withRegistryProvider(
 			recovery: recovery!,
 			settings,
 		} );
+		useProposal( settings );
 
 		// Synchronizes the active post with the state
 		useEffect( () => {

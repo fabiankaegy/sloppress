@@ -37,6 +37,10 @@ export default function BrowserURL( {
 		return Number.isInteger( revision ) && revision > 0 ? revision : null;
 	} );
 	const hasHandledInitialRevisionRef = useRef( false );
+	// The editor opens it after this has run for the first time.
+	const waitsForProposalRef = useRef(
+		!! getQueryArg( window.location.href, 'proposal' )
+	);
 
 	// The template of a post keeps the address of that post, so that loading the
 	// page again leads back to the post.
@@ -44,30 +48,38 @@ export default function BrowserURL( {
 		() => !! getQueryArg( window.location.href, 'template' )
 	);
 
-	const { postId, postType, postStatus, currentRevisionId, isTemplate } =
-		useSelect(
-			( select ) => {
-				const { getCurrentPost } = select( editorStore );
-				const { getCurrentRevisionId } = unlock(
-					select( editorStore )
-				);
-				const post = getCurrentPost();
-				const { id, status, type } = post;
-				const _isTemplate = isTemplatePostType( type );
+	const {
+		postId,
+		postType,
+		postStatus,
+		currentRevisionId,
+		isTemplate,
+		isViewingProposal,
+	} = useSelect(
+		( select ) => {
+			const { getCurrentPost } = select( editorStore );
+			const { getCurrentRevisionId, getBrowserBackup } = unlock(
+				select( editorStore )
+			);
+			const post = getCurrentPost();
+			const { id, status, type } = post;
+			const _isTemplate = isTemplatePostType( type );
 
-				return {
-					postId: id as number | string | undefined,
-					postType: type,
-					postStatus: status,
-					isTemplate: _isTemplate,
-					currentRevisionId:
-						_isTemplate && ! isOpenedWithTemplate
-							? null
-							: getCurrentRevisionId(),
-				};
-			},
-			[ isOpenedWithTemplate ]
-		);
+			return {
+				postId: id as number | string | undefined,
+				postType: type,
+				postStatus: status,
+				isTemplate: _isTemplate,
+				// It keeps its address, so that loading the page again shows it.
+				isViewingProposal: !! getBrowserBackup()?.proposal,
+				currentRevisionId:
+					_isTemplate && ! isOpenedWithTemplate
+						? null
+						: getCurrentRevisionId(),
+			};
+		},
+		[ isOpenedWithTemplate ]
+	);
 	const { openRevision } = unlock( useDispatch( editorStore ) );
 	const { createSuccessNotice } = useDispatch( noticesStore );
 
@@ -75,6 +87,13 @@ export default function BrowserURL( {
 	const lastPostIdRef = useRef< number | string | null >( null );
 
 	useEffect( () => {
+		if ( isViewingProposal ) {
+			waitsForProposalRef.current = false;
+			return;
+		}
+		if ( waitsForProposalRef.current ) {
+			return;
+		}
 		if ( ! postId || ( isTemplate && ! isOpenedWithTemplate ) ) {
 			return;
 		}
@@ -126,6 +145,7 @@ export default function BrowserURL( {
 		const timeoutId = setTimeout( write, URL_WRITE_DEBOUNCE_MS );
 		return () => clearTimeout( timeoutId );
 	}, [
+		isViewingProposal,
 		postId,
 		postType,
 		postStatus,
