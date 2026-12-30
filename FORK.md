@@ -326,6 +326,24 @@ A theme names the screen sizes that it designs for, such as an open foldable or 
 
 **Tests:** `tests/phpunit/tests/theme/viewportSizes.php`, `tests/e2e/specs/screen-sizes.test.js`, `global-styles-engine/src/test/viewport-sizes.test.ts`, `editor/src/utils/test/device-type.ts`, and `block-visibility/test/use-block-visibility.jsdom.test.ts` in `block-editor`.
 
+### Colors for dark mode
+
+**Intent:** A theme gives a color a second value, and has dark mode without a second palette, a script or a flash. Nothing is dark by default.
+
+- **In `theme.json`:** `{ "slug": "base", "name": "Base", "color": "#fff", "dark": "#14171a" }`. `color` stays a plain color, because the editor, duotones and plugins calculate with it.
+- **`color-scheme` decides,** because the variable is `light-dark( #fff, #14171a )`. The page follows the device. A section, a site that is always light, or a switch for visitors only needs this one property of CSS, so there is no setting for them. The rule for the page has no specificity, so a theme always wins.
+- **Older browsers** keep the light colors, which come first. A palette without dark values has the same CSS as before.
+- **In the editor,** the menu "View" shows the canvas in light or dark, and the palette in Styles has both values of a color. The admin itself has no dark mode, also when the theme has one.
+- A color that someone replaced has no dark value anymore, when the new one has none.
+
+**When syncing:** If upstream gets dark values for presets, take its format, and keep reading `dark`.
+
+**PHP:** `get_dark_colors()` and `remove_insecure_settings()` in `src/wp-includes/class-wp-theme-json.php`, and `wp_enqueue_global_styles_css_custom_properties()` in `script-loader.php` next to it.
+
+**JavaScript:** `getDarkColors()` in `gutenberg/packages/global-styles-engine/src/core/render.tsx`, `canvasColorScheme` in the store of `editor`, with `preview-dropdown` and `visual-editor` in its components, and `components/src/palette-edit/`. The guide for themes is in `gutenberg/docs/how-to-guides/themes/global-settings-and-styles.md`.
+
+**Tests:** `dark` in `tests/phpunit/tests/theme/wpThemeJson.php`, `tests/e2e/specs/dark-colors.test.js`, `dark-colors.test.ts` in `global-styles-engine/src/test/`, and `palette-edit/test/index.browser.test.tsx`.
+
 ### Give a change of the look to matching blocks
 
 **Intent:** Someone changes how a button in a card looks, and the same buttons in the other cards can get that change with one key. It never asks, and who does not want it can go on as if it was not there. The idea was inspired by Mike McAlister's work on the block editor.

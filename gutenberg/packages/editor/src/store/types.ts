@@ -114,6 +114,7 @@ export interface EditorState {
 	canvasWidth: number | undefined;
 	canvasHeight: number | undefined;
 	physicalCanvasWidth: number | undefined;
+	canvasColorScheme: 'light' | 'dark' | undefined;
 	removedPanels: string[];
 	blockInserterPanel: BlockInserterPanelState;
 	inserterSidebarToggleRef: ToggleRef;

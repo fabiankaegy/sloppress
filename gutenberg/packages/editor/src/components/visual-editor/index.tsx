@@ -155,6 +155,7 @@ function VisualEditor( {
 		postType,
 		isPreview,
 		styles,
+		colorScheme,
 		hasCanvasWidth,
 		canvasWidth,
 		physicalCanvasWidth,
@@ -169,6 +170,7 @@ function VisualEditor( {
 			getDeviceType,
 			getCanvasWidth,
 			getPhysicalCanvasWidth,
+			getCanvasColorScheme,
 		} = unlock( select( editorStore ) );
 		const { getPostType, getEditedEntityRecord } = select( coreStore );
 		const postTypeSlug = getCurrentPostType();
@@ -211,6 +213,7 @@ function VisualEditor( {
 			postType: postTypeSlug,
 			isPreview: editorSettings.isPreviewMode,
 			styles: editorSettings.styles,
+			colorScheme: getCanvasColorScheme(),
 			hasCanvasWidth: _canvasWidth !== undefined,
 			canvasWidth: _canvasWidth,
 			physicalCanvasWidth: getPhysicalCanvasWidth(),
@@ -491,9 +494,13 @@ function VisualEditor( {
 				// color to the iframe HTML element to match the background color of the editor canvas.
 				// The CSS for isNavigationPreview centers the body content vertically and horizontally when the navigation is in preview mode.
 			},
+			...( colorScheme
+				? [ { css: `:root{color-scheme:${ colorScheme };}` } ]
+				: [] ),
 		];
 	}, [
 		styles,
+		colorScheme,
 		enableResizing,
 		centerContentCSS,
 		iframeBodyMinHeightCSS,

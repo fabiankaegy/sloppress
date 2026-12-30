@@ -13,6 +13,7 @@ import {
 	// eslint-disable-next-line @wordpress/use-recommended-components
 	Menu,
 } from '@wordpress/ui';
+import type { Color } from '@wordpress/global-styles-engine';
 import type { DeviceType } from '../../utils/types';
 import { store as editorStore } from '../../store';
 import MoreMenuItem from '../more-menu/more-menu-item';
@@ -42,6 +43,8 @@ function PreviewMenu( {
 
 	const {
 		deviceType,
+		colorScheme,
+		hasDarkColors,
 		homeUrl,
 		viewportSettings,
 		isTemplate,
@@ -60,6 +63,7 @@ function PreviewMenu( {
 			getCurrentTemplateId,
 			getRenderingMode,
 			getDeviceType,
+			getCanvasColorScheme,
 			getEditorSettings,
 		} = unlock( select( editorStore ) );
 		const {
@@ -72,6 +76,12 @@ function PreviewMenu( {
 		const _currentPostType = getCurrentPostType();
 		return {
 			deviceType: getDeviceType() as DeviceType,
+			colorScheme: getCanvasColorScheme(),
+			hasDarkColors: Object.values(
+				getSettings().__experimentalFeatures?.color?.palette ?? {}
+			)
+				.flat()
+				.some( ( color ) => !! ( color as Color | undefined )?.dark ),
 			homeUrl: (
 				getEntityRecord( 'root', '__unstableBase' ) as
 					{ home?: string } | undefined
@@ -91,9 +101,12 @@ function PreviewMenu( {
 				select( interfaceStore ).getActiveComplementaryArea( 'core' ),
 		};
 	}, [] );
-	const { setDeviceType, setRenderingMode, setDefaultRenderingMode } = unlock(
-		useDispatch( editorStore )
-	);
+	const {
+		setDeviceType,
+		setCanvasColorScheme,
+		setRenderingMode,
+		setDefaultRenderingMode,
+	} = unlock( useDispatch( editorStore ) );
 	const { resetZoomLevel, setStyleStateViewport, setResponsiveEditing } =
 		unlock( useDispatch( blockEditorStore ) );
 	const { enableComplementaryArea } = useDispatch( interfaceStore );
@@ -165,6 +178,36 @@ function PreviewMenu( {
 						</Menu.RadioItem>
 					) ) }
 				</Menu.RadioGroup>
+				{ hasDarkColors && (
+					<>
+						<Menu.Separator />
+						<Menu.RadioGroup
+							aria-label={ __( 'Color scheme' ) }
+							value={ colorScheme ?? 'device' }
+							onValueChange={ ( value ) =>
+								setCanvasColorScheme(
+									value === 'device' ? undefined : value
+								)
+							}
+						>
+							<Menu.RadioItem value="device">
+								<Menu.ItemLabel>
+									{ __( 'Colors of this device' ) }
+								</Menu.ItemLabel>
+							</Menu.RadioItem>
+							<Menu.RadioItem value="light">
+								<Menu.ItemLabel>
+									{ __( 'Light' ) }
+								</Menu.ItemLabel>
+							</Menu.RadioItem>
+							<Menu.RadioItem value="dark">
+								<Menu.ItemLabel>
+									{ __( 'Dark' ) }
+								</Menu.ItemLabel>
+							</Menu.RadioItem>
+						</Menu.RadioGroup>
+					</>
+				) }
 				{ isResponsiveEditingEnabled && (
 					<>
 						<Menu.Separator />

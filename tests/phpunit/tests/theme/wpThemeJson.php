@@ -9038,6 +9038,84 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * The same case is in `dark-colors.test.ts` of the package `global-styles-engine`.
+	 */
+	public function test_colors_have_a_value_for_dark_mode() {
+		$color      = static fn( $slug, $color, $dark = null ) => array_filter(
+			array(
+				'slug'  => $slug,
+				'name'  => $slug,
+				'color' => $color,
+				'dark'  => $dark,
+			)
+		);
+		$settings   = array(
+			'color'  => array( 'palette' => array( $color( 'base', '#fff', '#111' ), $color( 'accent', '#f00' ) ) ),
+			'blocks' => array(
+				'core/paragraph' => array( 'color' => array( 'palette' => array( $color( 'base', '#eee', '#222' ) ) ) ),
+			),
+		);
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => $settings,
+			)
+		);
+		$light      = ':root{--wp--preset--color--base: #fff;--wp--preset--color--accent: #f00;}p{--wp--preset--color--base: #eee;}';
+		$this->assertSame(
+			$light . '@supports (color: light-dark(red, red)){:where(:root){color-scheme: light dark;}:root{--wp--preset--color--base: light-dark(#fff, #111);}p{--wp--preset--color--base: light-dark(#eee, #222);}}',
+			$theme_json->get_stylesheet( array( 'variables' ) )
+		);
+
+		// Someone replaced the color with one that has no dark value.
+		$theme_json->merge(
+			new WP_Theme_JSON(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => array( $color( 'base', '#ff0' ) ) ) ),
+				),
+				'custom'
+			)
+		);
+		$this->assertStringNotContainsString( 'light-dark(#fff', $theme_json->get_stylesheet( array( 'variables' ) ) );
+	}
+
+	/**
+	 * @dataProvider data_dark_colors
+	 *
+	 * @param mixed $dark     The value for dark mode.
+	 * @param array $expected What stays of it.
+	 */
+	public function test_a_color_for_dark_mode_has_to_be_safe( $dark, $expected ) {
+		$color  = array(
+			'slug'  => 'base',
+			'name'  => 'Base',
+			'color' => '#fff',
+		);
+		$result = WP_Theme_JSON::remove_insecure_properties(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array( 'color' => array( 'palette' => array( 'custom' => array( $color + array( 'dark' => $dark ) ) ) ) ),
+			)
+		);
+		$this->assertSame( array( $color + $expected ), $result['settings']['color']['palette']['custom'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_dark_colors() {
+		return array(
+			'a color'           => array( '#111', array( 'dark' => '#111' ) ),
+			'more than a color' => array( '#111; } body { display: none', array() ),
+			'an address'        => array( 'url(javascript:alert(1))', array() ),
+			'a list'            => array( array( '#111' ), array() ),
+		);
+	}
+
 	public function test_internal_syntax_is_converted_to_css_variables() {
 		$result = new WP_Theme_JSON(
 			array(

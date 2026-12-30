@@ -503,6 +503,17 @@ export function resetStylesNavigation() {
 }
 
 /**
+ * Set the color scheme of the canvas, to see the colors that a theme has for dark mode.
+ *
+ * @param colorScheme The color scheme, or undefined for the one of the device.
+ */
+export function setCanvasColorScheme(
+	colorScheme: 'light' | 'dark' | undefined
+) {
+	return { type: 'SET_CANVAS_COLOR_SCHEME', colorScheme };
+}
+
+/**
  * Set the width of the canvas.
  *
  * @param width The width of the canvas in pixels.

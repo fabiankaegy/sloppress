@@ -1793,6 +1793,7 @@ class WP_Theme_JSON {
 
 		if ( in_array( 'variables', $types, true ) ) {
 			$stylesheet .= $this->get_css_variables( $setting_nodes, $origins );
+			$stylesheet .= $this->get_dark_colors( $setting_nodes, $origins );
 		}
 
 		if ( in_array( 'styles', $types, true ) ) {
@@ -2331,6 +2332,54 @@ class WP_Theme_JSON {
 		}
 
 		return $stylesheet;
+	}
+
+	/**
+	 * Returns the variables of the colors that have a value for dark mode.
+	 *
+	 * With `light-dark()`, the `color-scheme` of an element decides which value it gets. So a theme can make a
+	 * single section dark, or offer a switch, without a second palette. A theme can set another `color-scheme`
+	 * for the page, because the one here has no specificity. Older browsers keep the light colors.
+	 *
+	 * This must do the same as `getDarkColors()` in the package `global-styles-engine`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array    $nodes   Nodes with settings.
+	 * @param string[] $origins List of origins to process.
+	 * @return string The CSS, or an empty string if no color has a value for dark mode.
+	 */
+	private function get_dark_colors( array $nodes, array $origins ): string {
+		$metadata = array(
+			'path'       => array( 'color', 'palette' ),
+			'value_func' => static fn( $preset ) => empty( $preset['dark'] ) || ! is_string( $preset['dark'] )
+				? null
+				: "light-dark({$preset['color']}, {$preset['dark']})",
+		);
+
+		$rules = '';
+		foreach ( $nodes as $node ) {
+			if ( null === $node['selector'] ) {
+				continue;
+			}
+			$settings     = _wp_array_get( $this->theme_json, $node['path'], array() );
+			$declarations = array();
+			foreach ( array_filter( static::get_settings_values_by_slug( $settings, $metadata, $origins ) ) as $slug => $value ) {
+				$declarations[] = array(
+					'name'  => "--wp--preset--color--$slug",
+					'value' => $value,
+				);
+			}
+			if ( $declarations ) {
+				$selector = self::get_feature_selector( $node['selectors'] ?? array(), 'color', $node['selector'] );
+				$rules   .= static::to_ruleset( $selector, $declarations );
+			}
+		}
+
+		if ( '' === $rules ) {
+			return '';
+		}
+		return '@supports (color: light-dark(red, red)){:where(' . $nodes[0]['selector'] . "){color-scheme: light dark;}$rules}";
 	}
 
 	/**
@@ -5259,6 +5308,13 @@ class WP_Theme_JSON {
 								$preset_is_valid = false;
 								break;
 							}
+						}
+
+						if (
+							isset( $preset['dark'] ) &&
+							( ! is_string( $preset['dark'] ) || strpbrk( $preset['dark'], ';{}' ) || ! static::is_safe_css_declaration( 'color', $preset['dark'] ) )
+						) {
+							unset( $preset['dark'] );
 						}
 
 						if ( $preset_is_valid ) {

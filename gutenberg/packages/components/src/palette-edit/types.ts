@@ -4,6 +4,10 @@ import type { HeadingSize } from '../heading/types';
 
 export type Color = {
 	color: string;
+	/**
+	 * The color for dark mode.
+	 */
+	dark?: string;
 	name: string;
 	slug: string;
 	gradient?: never;
@@ -15,6 +19,7 @@ export type Gradient = {
 	name: string;
 	slug: string;
 	color?: never;
+	dark?: never;
 	colors?: never;
 };
 
@@ -23,6 +28,7 @@ export type Duotone = {
 	name: string;
 	slug: string;
 	color?: never;
+	dark?: never;
 	gradient?: never;
 };
 

@@ -530,6 +530,34 @@ To maintain backward compatibility, the presets declared via `add_theme_support`
 
 Preset classes are attached to the content of a post by some user action. That's why the engine will add `!important` to these, because user styles should take precedence over theme styles.
 
+##### Colors for dark mode
+
+A color can have a second value, `dark`:
+
+```json
+{
+	"version": 3,
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#ffffff", "dark": "#14171a" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#111111", "dark": "#ececea" }
+			]
+		}
+	}
+}
+```
+
+As soon as one color has it, the page follows the setting of the device. Everything that uses the presets changes with it, also gradients and shadows that are made from their variables. Colors without a dark value stay the same.
+
+The CSS property `color-scheme` decides which value an element gets, and everything inside of it. So there is nothing else to learn:
+
+- A section that is always dark: `color-scheme: dark`, for example in the `css` of a block style variation.
+- A site that is light, with a few dark sections: `:root { color-scheme: light; }` in the stylesheet of the theme.
+- A switch for visitors: a script that sets `color-scheme` on the `html` element.
+
+Pictures, logos and colors that are not presets do not change. Use `light-dark( #fff, #000 )` for those in CSS. Duotone filters always use the light colors. In a browser that does not know `light-dark()`, the site has its light colors.
+
 #### Custom
 
 In addition to create CSS Custom Properties for the presets, the `theme.json` also allows for themes to create their own, so they don't have to be enqueued separately. Any values declared within the `custom` field will be transformed to CSS Custom Properties following this naming schema: `--wp--custom--<variable-name>`.

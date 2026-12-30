@@ -25,6 +25,10 @@ import Popover from '../popover';
 import { Heading } from '../heading';
 import { View } from '../view';
 import InputControl from '../input-control';
+import {
+	ToggleGroupControl,
+	ToggleGroupControlOption,
+} from '../toggle-group-control';
 import ColorIndicator from '../color-indicator';
 import { VisuallyHidden } from '../visually-hidden';
 import styles from './style.module.scss';
@@ -316,6 +320,7 @@ function ColorPickerPopover< T extends PaletteElement >( {
 	popoverProps: receivedPopoverProps,
 	onClose = () => {},
 }: ColorPickerPopoverProps< T > ) {
+	const [ scheme, setScheme ] = useState< 'color' | 'dark' >( 'color' );
 	const dismissButton = (
 		<VisuallyHidden
 			as="button"
@@ -362,16 +367,42 @@ function ColorPickerPopover< T extends PaletteElement >( {
 			     without adding a visible control or a keyboard Tab stop. */ }
 			{ dismissButton }
 			{ variant === 'color' && (
-				<ColorPicker
-					color={ element.color }
-					enableAlpha
-					onChange={ ( newColor ) => {
-						onChange( {
-							...element,
-							color: newColor,
-						} );
-					} }
-				/>
+				<>
+					{ element.dark && (
+						<div className="components-palette-edit__popover-scheme">
+							<ToggleGroupControl
+								label={ __( 'Color scheme' ) }
+								hideLabelFromVision
+								isBlock
+								value={ scheme }
+								onChange={ ( value ) =>
+									setScheme( value as typeof scheme )
+								}
+							>
+								<ToggleGroupControlOption
+									value="color"
+									label={ __( 'Light' ) }
+								/>
+								<ToggleGroupControlOption
+									value="dark"
+									label={ __( 'Dark' ) }
+								/>
+							</ToggleGroupControl>
+						</div>
+					) }
+					<ColorPicker
+						// The picker keeps the color that it had first.
+						key={ scheme }
+						color={ element[ scheme ] }
+						enableAlpha
+						onChange={ ( newColor ) => {
+							onChange( {
+								...element,
+								[ scheme ]: newColor,
+							} );
+						} }
+					/>
+				</>
 			) }
 			{ variant === 'gradient' && (
 				<div className="components-palette-edit__popover-gradient-picker">

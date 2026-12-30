@@ -361,6 +361,18 @@ export const getCanvasHeight = createRegistrySelector(
 );
 
 /**
+ * Get the color scheme that someone chose for the canvas.
+ *
+ * @param state Global application state.
+ * @return The color scheme, or undefined for the one of the device.
+ */
+export function getCanvasColorScheme(
+	state: EditorState
+): EditorState[ 'canvasColorScheme' ] {
+	return state.canvasColorScheme;
+}
+
+/**
  * Get the measured canvas width, independently of the requested width.
  *
  * @param state Global application state.

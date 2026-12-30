@@ -1289,4 +1289,38 @@ describe( 'PaletteEdit', () => {
 			] );
 		} );
 	} );
+
+	it( 'edits the color for dark mode of a color that has one', async () => {
+		const onChange = vi.fn();
+		const withDark = [ { ...colors[ 0 ], dark: '#111111' }, colors[ 1 ] ];
+		await render(
+			<PaletteEdit
+				{ ...defaultProps }
+				colors={ withDark }
+				onChange={ onChange }
+			/>
+		);
+
+		await userEvent.click( screen.getByLabelText( colors[ 1 ].name ) );
+		expect(
+			screen.queryByRole( 'radio', { name: 'Dark' } )
+		).not.toBeInTheDocument();
+		await userEvent.keyboard( '{Escape}' );
+
+		await userEvent.click( screen.getByLabelText( colors[ 0 ].name ) );
+		await userEvent.click( screen.getByRole( 'radio', { name: 'Dark' } ) );
+		const input = screen.getByRole< HTMLInputElement >( 'textbox', {
+			name: 'Hex color',
+		} );
+		expect( input ).toHaveValue( '111111' );
+		await clearInput( input );
+		await userEvent.type( input, '222222' );
+
+		await waitFor( () => {
+			expect( onChange ).toHaveBeenLastCalledWith( [
+				{ ...withDark[ 0 ], dark: '#222222' },
+				withDark[ 1 ],
+			] );
+		} );
+	} );
 } );

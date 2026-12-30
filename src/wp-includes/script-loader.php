@@ -3719,7 +3719,12 @@ function _wp_normalize_relative_css_links( $css, $stylesheet_url ) {
  */
 function wp_enqueue_global_styles_css_custom_properties() {
 	wp_register_style( 'global-styles-css-custom-properties', false );
-	wp_add_inline_style( 'global-styles-css-custom-properties', wp_get_global_stylesheet( array( 'variables' ) ) );
+	$variables = wp_get_global_stylesheet( array( 'variables' ) );
+	// The admin has no dark mode, also when the theme has one.
+	if ( str_contains( $variables, 'color-scheme' ) ) {
+		$variables .= ':root{color-scheme: normal;}';
+	}
+	wp_add_inline_style( 'global-styles-css-custom-properties', $variables );
 	wp_enqueue_style( 'global-styles-css-custom-properties' );
 }
 

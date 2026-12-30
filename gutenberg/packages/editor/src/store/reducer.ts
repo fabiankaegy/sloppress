@@ -373,6 +373,22 @@ export function canvasWidth(
 }
 
 /**
+ * Reducer for the color scheme of the canvas. Without one, it is the one of the device.
+ *
+ * @param {string|undefined} state  Current state.
+ * @param {Object}           action Dispatched action.
+ * @return {string|undefined} Updated state.
+ */
+export function canvasColorScheme(
+	state: 'light' | 'dark' | undefined = undefined,
+	action: EditorAction
+): 'light' | 'dark' | undefined {
+	return action.type === 'SET_CANVAS_COLOR_SCHEME'
+		? ( action.colorScheme as 'light' | 'dark' | undefined )
+		: state;
+}
+
+/**
  * Reducer for the calculated canvas height.
  *
  * @param {number|undefined} state  Current state.
@@ -725,6 +741,7 @@ export default combineReducers( {
 	canvasWidth,
 	canvasHeight,
 	physicalCanvasWidth,
+	canvasColorScheme,
 	removedPanels,
 	blockInserterPanel,
 	inserterSidebarToggleRef,

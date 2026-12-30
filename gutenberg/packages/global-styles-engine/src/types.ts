@@ -32,6 +32,8 @@ export interface BasePreset {
  */
 export interface Color extends BasePreset {
 	color: string;
+	/** The color for dark mode. */
+	dark?: string;
 }
 
 /**

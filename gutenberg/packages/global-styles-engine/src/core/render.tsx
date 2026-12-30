@@ -35,7 +35,7 @@ import {
 } from '../utils/custom-states';
 import { isZeroRotation } from '../utils/transform';
 import { getSetting } from '../settings/get-setting';
-import type { GlobalStylesConfig, GlobalStylesStyles } from '../types';
+import type { Color, GlobalStylesConfig, GlobalStylesStyles } from '../types';
 
 // =============================================================================
 // LOCAL TYPE DEFINITIONS
@@ -1851,8 +1851,54 @@ export const generateCustomProperties = (
 		}
 	}
 
-	return ruleset;
+	return ruleset + getDarkColors( nodes );
 };
+
+/**
+ * Returns the variables of the colors that have a value for dark mode.
+ *
+ * This must do the same as `WP_Theme_JSON::get_dark_colors()` in PHP.
+ *
+ * @param nodes Nodes with settings.
+ * @return The CSS, or an empty string if no color has a value for dark mode.
+ */
+function getDarkColors(
+	nodes: ReturnType< typeof getNodesWithSettings >
+): string {
+	let ruleset = '';
+	for ( const { presets, selector, featureSelectors } of nodes ) {
+		const palette: Partial< Record< string, Color[] > > | undefined =
+			presets.color?.palette;
+		const colors = new Map< string, string >();
+		for ( const origin of [ 'default', 'theme', 'custom' ] as const ) {
+			for ( const { slug, color, dark } of palette?.[ origin ] ?? [] ) {
+				// A color without it replaces one with the same name.
+				colors.set(
+					kebabCase( slug ),
+					dark ? `light-dark(${ color }, ${ dark })` : ''
+				);
+			}
+		}
+		const declarations = [ ...colors ]
+			.filter( ( [ , value ] ) => value )
+			.map(
+				( [ slug, value ] ) =>
+					`--wp--preset--color--${ slug }: ${ value };`
+			);
+		if ( declarations.length ) {
+			const target = resolveFeatureSelector(
+				featureSelectors,
+				'color',
+				selector as string
+			);
+			ruleset += `${ target }{${ declarations.join( '' ) }}`;
+		}
+	}
+
+	return ruleset
+		? `@supports (color: light-dark(red, red)){:where(${ ROOT_CSS_PROPERTIES_SELECTOR }){color-scheme: light dark;}${ ruleset }}`
+		: '';
+}
 
 const FIT_CONTENT_EXCLUSIONS =
 	':not(.alignwide):not(.alignfull):not(.is-layout-flex > *):not(.is-layout-grid > *):not(.has-fit-text):where(.is-layout-flow > *, .wp-site-blocks > *, .wp-block-media-text__content > *)';
