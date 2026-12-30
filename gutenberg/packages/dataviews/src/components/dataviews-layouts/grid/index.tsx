@@ -114,7 +114,10 @@ function ViewGrid< Item >( {
 				// The controls inside have the focus. This only adds the Escape key.
 				// eslint-disable-next-line jsx-a11y/no-static-element-interactions
 				<div
-					className="dataviews-view-grid__bulk-actions-header"
+					className={ clsx(
+						'dataviews-view-grid__bulk-actions-header',
+						{ 'is-selecting': selection.length > 0 }
+					) }
 					inert={ inertValue( !! isLoading ) }
 					onKeyDown={ ( event ) => {
 						if ( leaveSelection( event ) ) {

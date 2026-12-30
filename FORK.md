@@ -1292,6 +1292,7 @@ A view of a plugin with the number 0 does not show, like the views of core.
 - selects an item when someone clicks its title, a link or a button in it. The focus goes to its checkbox. The keyboard still opens links, because the checkbox is one key away there.
 - hides the actions of single items, because they look like they are for all that are selected. All checkboxes of a grid show.
 - has a menu on "2 items selected", with all items of the page, or none.
+- shows the bar with the actions of a grid on top of the search in the admin, so it has no row of its own without a selection.
 - ends with Escape, in the list and in the bar. A menu or dialog that is open closes first.
 
 A layout where a click already selects, such as "List" and the pickers, stays as it is.
