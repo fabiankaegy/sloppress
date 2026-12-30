@@ -1240,6 +1240,7 @@ No rule may start with `body:has(…)` or something else around the app. Browser
 - Without any items, there is only a message, and a button that adds the first one. There is nothing to search or to configure.
 - When nothing matches, the message says why, and a button shows everything again. The focus goes back to the search.
 - A search is 360 pixels wide, or as wide as its row (`--admin-app-search-width`).
+- The filters are next to the search when there is room (760 pixels), and below it otherwise. With several lines, they start below the first filter.
 - Up to three filters are always in view, and the others are in the menu of "Add filter". A list with fewer than ten items has none. All views of a list count for that, so filters do not come and go between them.
 - Screen readers hear how many items a search finds.
 - The number next to the title says what it counts, such as "15 posts" or "Showing 20 of 50 patterns" (`itemWords`). The words come from the labels of a post type or a taxonomy.
