@@ -23,6 +23,7 @@ use WordPress\AiClient\Messages\DTO\UserMessage;
  * - `said`: what the person added while the turn worked.
  * - `heard`: up to which number the model has got that, and before which of its answers.
  * - `closed`: the turn takes nothing more. What the person says after it is the next turn.
+ * - `delivered`: before which answer the model has got what came of a question.
  * - `did`: a call of an ability is over, with what it was about, and what the model has seen in it.
  * - `proposal`: the ID of a change that waits for a decision.
  * - `forgets`: how many turns were too much for the model.
@@ -37,7 +38,7 @@ final class WP_Conversation {
 	 *
 	 * @since 7.3.0
 	 */
-	const KEPT_EVENTS = array( 'said', 'heard', 'closed', 'did', 'proposal', 'forgets', 'text', 'question', 'answer', 'change', 'completed', 'failed', 'canceled' );
+	const KEPT_EVENTS = array( 'said', 'heard', 'delivered', 'closed', 'did', 'proposal', 'forgets', 'text', 'question', 'answer', 'change', 'completed', 'failed', 'canceled' );
 
 	/**
 	 * What the parts of a run are called in which the model of the conversation answers.
@@ -113,6 +114,8 @@ final class WP_Conversation {
 
 			$before = '' === $key ? null : self::find_by_key( $id, $key );
 			if ( $before ) {
+				// PHP can have died after it was stored.
+				self::wake_up( $before );
 				return array(
 					'run'    => $before,
 					'is_new' => ( $before->input['key'] ?? '' ) === $key,
@@ -130,6 +133,7 @@ final class WP_Conversation {
 				}
 				$run->refresh();
 				if ( ! $run->is_over() ) {
+					self::wake_up( $run );
 					return array(
 						'run'    => $run,
 						'is_new' => false,
@@ -150,6 +154,21 @@ final class WP_Conversation {
 			$input['said'] = $text;
 		}
 		return new WP_Error( 'conversation_busy', __( 'This did not arrive, because too much happens at the same time. Try again.' ), array( 'status' => 503 ) );
+	}
+
+	/**
+	 * Lets a turn go on that waits for an answer, because the person has said something in place of it.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The turn.
+	 */
+	private static function wake_up( WP_Run $run ): void {
+		if ( 'waiting' === $run->state && WP_Run_Store::change_state( $run->id, array( 'waiting' ), 'queued' ) ) {
+			WP_Run_Store::want( $run->id );
+			WP_Run_Worker::expect_at_end();
+			$run->refresh();
+		}
 	}
 
 	/**
@@ -438,7 +457,8 @@ final class WP_Conversation {
 						) + $item;
 					}
 				}
-			} elseif ( 'question' === $type ) {
+			} elseif ( 'question' === $type && null === ( $items[ "question:{$data['name']}" ]['at'] ?? null ) ) {
+				// It can come again when nothing else is left to do, at the same moment as its answer.
 				$add(
 					"question:{$data['name']}",
 					$seq,
@@ -754,6 +774,38 @@ final class WP_Conversation {
 	}
 
 	/**
+	 * Cancels the runs that an ability has started in a turn, such as a change of many items. These have their own input and
+	 * result.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The turn.
+	 * @return string[] Their IDs.
+	 */
+	private static function end_started_runs( WP_Run $run ): array {
+		$ids = array();
+		foreach ( WP_Run_Store::find_of_change( $run->user_id, $run->get_change_id() ) as $row ) {
+			$started = new WP_Run( $row );
+			$started->is_over() || $started->end_by_cancel();
+			$ids[] = $started->id;
+		}
+		return $ids;
+	}
+
+	/**
+	 * Cleans up after a worker whose turn was deleted while it worked. An ability can have started a run after that.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Run $run The turn, as the worker knows it.
+	 */
+	public static function clean_up_after_worker( WP_Run $run ): void {
+		if ( null !== $run->conversation && ! WP_Run_Store::get( $run->id ) ) {
+			WP_Run_Store::delete( self::end_started_runs( $run ) );
+		}
+	}
+
+	/**
 	 * Deletes a conversation of the current user for good, also while it works.
 	 *
 	 * @since 7.3.0
@@ -770,12 +822,7 @@ final class WP_Conversation {
 			foreach ( $turns as $run ) {
 				$run->is_over() || $run->end_by_cancel();
 				$ids[] = $run->id;
-				// A change of many items is a run of its own, with its input and result.
-				foreach ( WP_Run_Store::find_of_change( $run->user_id, $run->get_change_id() ) as $row ) {
-					$started = new WP_Run( $row );
-					$started->is_over() || $started->end_by_cancel();
-					$ids[] = $started->id;
-				}
+				array_push( $ids, ...self::end_started_runs( $run ) );
 			}
 			if ( ! WP_Run_Store::delete( array_unique( $ids ) ) ) {
 				return new WP_Error( 'conversation_not_deleted', __( 'This could not be deleted.' ), array( 'status' => 500 ) );

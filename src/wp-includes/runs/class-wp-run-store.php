@@ -207,9 +207,9 @@ final class WP_Run_Store {
 		// the database ends one of them, because each waits for the other. With another wait for each, they do not meet again.
 		$suppress = $wpdb->suppress_errors();
 		$written  = false;
-		for ( $attempt = 0; $attempt < 8 && false === $written; $attempt++ ) {
+		for ( $attempt = 0; $attempt < 20 && false === $written; $attempt++ ) {
 			if ( $attempt ) {
-				usleep( random_int( 1000, 10000 * $attempt ) );
+				usleep( random_int( 1000, 10000 * min( $attempt, 8 ) ) );
 			}
 			$written = $wpdb->query(
 				$wpdb->prepare(
@@ -702,12 +702,40 @@ final class WP_Run_Store {
 		$is_any = false;
 		foreach ( $ids as $id ) {
 			$row = self::get( $id );
-			// Most of them have an old answer, and wait for the next one. A run does not wait for an early question.
-			if ( $row && ! array_filter( ( new WP_Run( $row ) )->get_questions(), static fn( array $question ): bool => empty( $question['is_early'] ) ) ) {
+			// Most of them have an old answer, and wait for the next one. A run does not wait for an early question. With
+			// several questions, one answer is enough, when the work has not used it yet.
+			if ( $row && (
+				! array_filter( ( new WP_Run( $row ) )->get_questions(), static fn( array $question ): bool => empty( $question['is_early'] ) )
+				|| self::has_unused_answer( $id )
+			) ) {
 				$is_any = self::change_state( $id, array( 'waiting' ), 'queued' ) || $is_any;
 			}
 		}
 		return $is_any;
+	}
+
+	/**
+	 * Whether there is an answer to one of several questions that the work has not used.
+	 *
+	 * Only for questions with `is_delivered`: for these, the log says when their answer was used.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $id ID of the run.
+	 */
+	private static function has_unused_answer( string $id ): bool {
+		$open     = array();
+		$answered = array();
+		foreach ( self::get_events( $id, 0, PHP_INT_MAX, array( 'question', 'answer', 'delivered' ) ) as $event ) {
+			if ( 'question' === $event['type'] && ! empty( $event['data']['question']['is_delivered'] ) ) {
+				$open[ $event['data']['name'] ] = true;
+			} elseif ( 'answer' === $event['type'] ) {
+				$answered[ $event['data']['name'] ] = true;
+			} elseif ( 'delivered' === $event['type'] ) {
+				unset( $open[ $event['part'] ], $answered[ $event['part'] ] );
+			}
+		}
+		return array() !== array_intersect_key( $open, $answered );
 	}
 
 	/**
