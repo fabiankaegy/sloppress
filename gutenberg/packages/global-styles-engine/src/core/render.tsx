@@ -23,6 +23,7 @@ import { getBlockSelector } from './selectors';
 import { getTypographyFontSizeValue } from '../utils/typography';
 import { getDuotoneFilter } from '../utils/duotone';
 import { kebabCase } from '../utils/string';
+import { needsCSSNesting } from '../utils/css-nesting';
 import { getGapCSSValue } from '../utils/gap';
 import { setBackgroundStyleDefaults } from '../utils/background';
 import { LAYOUT_DEFINITIONS } from '../utils/layout';
@@ -2512,6 +2513,10 @@ export function processCSSNesting( css: string, blockSelector: string ) {
 
 	if ( ! css || css.trim() === '' ) {
 		return processedCSS;
+	}
+
+	if ( needsCSSNesting( css ) ) {
+		return `:root :where(${ blockSelector }){${ css.trim() }}`;
 	}
 
 	// Split CSS nested rules.

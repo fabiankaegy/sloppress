@@ -827,6 +827,10 @@ abstract class WP_Block_Save_Runtime {
 		return WP_Theme_JSON::get_viewport_media_queries( $settings );
 	}
 
+	protected static function process_css_nesting( $css, $selector ) {
+		return WP_Theme_JSON::process_blocks_custom_css( $css, $selector );
+	}
+
 	protected static function object_from_entries( $entries ) {
 		return array_column( $entries, 1, 0 );
 	}

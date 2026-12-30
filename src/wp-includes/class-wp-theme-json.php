@@ -1836,6 +1836,10 @@ class WP_Theme_JSON {
 			return $processed_css;
 		}
 
+		if ( self::needs_css_nesting( $css ) ) {
+			return ':root :where(' . trim( $selector ) . '){' . trim( $css ) . '}';
+		}
+
 		// Split CSS nested rules.
 		$parts = explode( '&', $css );
 		foreach ( $parts as $part ) {
@@ -1875,6 +1879,58 @@ class WP_Theme_JSON {
 			}
 		}
 		return $processed_css;
+	}
+
+	/**
+	 * Checks if custom CSS needs the nesting of the browser, such as for a media query or a rule in a rule.
+	 *
+	 * process_blocks_custom_css() splits the CSS at each `&`, which keeps the specificity low. It can only read
+	 * declarations and one level of rules. Everything else would get lost, or lose its condition.
+	 *
+	 * This must do the same as `needsCSSNesting()` in the package `global-styles-engine`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $css The CSS.
+	 * @return bool Whether the browser has to do the nesting.
+	 */
+	private static function needs_css_nesting( string $css ): bool {
+		// Without comments, and with a placeholder for strings, addresses and escaped characters.
+		$code = preg_replace_callback(
+			'#/\*.*?\*/|"(?:\\\\.|[^"\\\\\n])*+"|\'(?:\\\\.|[^\'\\\\\n])*+\'|url\(\s*+[^"\'\s)][^)]*+\)|\\\\.#is',
+			static fn( $found ) => str_starts_with( $found[0], '/*' ) ? '' : '_',
+			$css
+		);
+		if ( null === $code ) {
+			return false;
+		}
+
+		// Only what is complete, because it could otherwise end the rule around it.
+		$depth = 0;
+		preg_match_all( '/[{}]/', $code, $braces );
+		foreach ( $braces[0] as $brace ) {
+			$depth += '{' === $brace ? 1 : -1;
+			if ( $depth < 0 ) {
+				return false;
+			}
+		}
+		if ( 0 !== $depth || preg_match( '#/\*|["\']#', $code ) ) {
+			return false;
+		}
+
+		// An `&` without a rule means nothing.
+		if ( str_contains( $code, '&' ) && ! str_contains( $code, '{' ) ) {
+			return false;
+		}
+
+		return (
+			// More than declarations and one level of rules.
+			0 === preg_match( '/^(?:[^&{};]*+\{[^&{}]*+\}\s*+|[^&{}]*+)(?:&[^&{}]*+\{[^&{}]*+\}\s*+)*+$/D', $css ) ||
+			// Such as `@media`, but not `image@2x.png`.
+			1 === preg_match( '/(?:^|[\s;{}])@[a-z]/i', $code ) ||
+			// A selector in front of the `&`, such as `.is-dark &`.
+			1 === preg_match( '/(?:^|[;}])[^:;{}&]*[^:;{}&\s][^:;{}&]*&/', $code )
+		);
 	}
 
 	/**

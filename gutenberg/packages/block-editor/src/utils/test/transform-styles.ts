@@ -553,4 +553,19 @@ describe( 'transformStyles', () => {
 			expect( output ).toEqual( [ input ] );
 		} );
 	} );
+
+	it( 'should only prefix the rule around nested ones', () => {
+		expect(
+			transformStyles(
+				[
+					{
+						css: '.one { .two { color: red; } @media print { &.three { color: blue; } } }',
+					},
+				],
+				'.my-namespace'
+			)
+		).toEqual( [
+			'.my-namespace .one { .two { color: red; } @media print { &.three { color: blue; } } }',
+		] );
+	} );
 } );
