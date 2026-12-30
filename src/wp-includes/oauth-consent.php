@@ -276,6 +276,61 @@ function wp_print_oauth_consent_error( $error ) {
 }
 
 /**
+ * Returns what a part of the access means for an app.
+ *
+ * It says all that the access allows, also for an app that does not behave. For the tools of AI apps, a limit of the site can
+ * make that less, and WordPress makes sure of it. That is not true for a question: WordPress gives it to the app, which sends
+ * the answer, so nobody knows if a person saw it. That is why this page never says that an app asks.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string  $name    The scope: 'read', 'write' or 'manage'.
+ * @param array   $request What the app asks for, see wp_validate_oauth_consent().
+ * @param WP_User $user    The user.
+ * @return string The text.
+ */
+function wp_get_oauth_consent_scope_text( $name, $request, $user ) {
+	$text = wp_get_access_token_scopes()[ $name ]['description'];
+	// The REST API and other resources know nothing about the limits.
+	if ( 'write' !== $name || '/wp/v2/mcp' !== $request['resource']['route'] ) {
+		return $text;
+	}
+
+	$app    = array(
+		'type' => 'app',
+		'id'   => WP_Connected_Apps::hash_client_id( $request['client']['id'] ),
+		'name' => $request['client']['name'],
+	);
+	$access = wp_get_app_access_summary( $user, $app, array( 'read', 'write' ) );
+	if ( ! $access['reasons'] ) {
+		return $text;
+	}
+	// Reading is the scope before this one.
+	$reads   = wp_get_app_access_summary( $user, $app, array( 'read' ) )['can'];
+	$changes = array_diff( array_merge( $access['can'], $access['asks'] ), $reads );
+	return $text . ' ' . ( $changes
+		/* translators: %s: What an app can do, such as "Edit drafts, Change media". */
+		? sprintf( __( 'At the moment, the limits of this site only allow: %s.' ), implode( ', ', $changes ) )
+		: __( 'At the moment, the limits of this site allow no changes.' ) );
+}
+
+/**
+ * Returns up to two letters that stand for a name, in place of a picture.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $name The name.
+ * @return string The letters.
+ */
+function wp_get_oauth_consent_initials( $name ) {
+	preg_match_all( '/[\p{L}\p{N}]+/u', $name, $words );
+	$words = array_slice( $words[0] ?? array(), 0, 2 );
+	return mb_strtoupper( 1 === count( $words ) ? mb_substr( $words[0], 0, 2 ) : implode( '', array_map( static fn( $word ) => mb_substr( $word, 0, 1 ), $words ) ) );
+}
+
+/**
  * Prints the question.
  *
  * @since 7.3.0
@@ -289,9 +344,12 @@ function wp_print_oauth_consent_error( $error ) {
  */
 function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '' ) {
 	$client    = $request['client'];
-	$site_name = get_bloginfo( 'name', 'display' );
+	$site_name = wp_specialchars_decode( get_bloginfo( 'name', 'display' ), ENT_QUOTES );
 	$host      = WP_OAuth_Clients::get_redirect_host( $request['redirect_uri'] );
 	$is_here   = '' === $host;
+	// When WordPress has checked the app, and the answer goes to the same place, that is one line. Anything else has its own.
+	$is_one_place = '' !== $client['host'] && $client['host'] === $host;
+	$icon         = get_site_icon_url( 128 );
 
 	// The name of the resource only helps when there is a choice. The whole REST API is always one, and the widest.
 	$others     = array_diff_key( wp_get_protected_resources(), array( '/' => true ) );
@@ -304,10 +362,22 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 	);
 	?>
 	<form method="post" action="<?php echo esc_url( site_url( 'wp-login.php?action=authorize_app', 'login_post' ) ); ?>" class="authorize-app">
+		<div class="authorize-app-pair" aria-hidden="true">
+			<span><?php echo esc_html( wp_get_oauth_consent_initials( $client['name'] ) ); ?></span>
+			<i></i>
+			<span class="is-site">
+				<?php if ( $icon ) : ?>
+					<img src="<?php echo esc_url( $icon ); ?>" alt="" width="56" height="56" />
+				<?php else : ?>
+					<?php echo esc_html( wp_get_oauth_consent_initials( $site_name ) ); ?>
+				<?php endif; ?>
+			</span>
+		</div>
+
 		<h2>
 			<?php
 			/* translators: 1: The name of an app. 2: The name of the site. */
-			echo esc_html( sprintf( __( 'Connect %1$s with %2$s?' ), $client['name'], wp_specialchars_decode( $site_name, ENT_QUOTES ) ) );
+			echo esc_html( sprintf( __( 'Connect %1$s with %2$s?' ), $client['name'], $site_name ) );
 			?>
 		</h2>
 
@@ -315,6 +385,9 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 			<?php
 			if ( '' === $client['host'] ) {
 				esc_html_e( 'The app has chosen this name itself. WordPress can\'t check it.' );
+			} elseif ( $is_one_place ) {
+				/* translators: %s: A host, such as example.com. */
+				echo wp_kses( sprintf( __( 'From %s, which you go back to' ), '<strong>' . esc_html( $host ) . '</strong>' ), array( 'strong' => array() ) );
 			} else {
 				/* translators: %s: A host, such as example.com. */
 				echo esc_html( sprintf( __( 'From %s' ), $client['host'] ) );
@@ -322,52 +395,39 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 			?>
 		</p>
 
-		<dl>
-			<dt><?php esc_html_e( 'Sends you back to' ); ?></dt>
-			<dd><?php echo $is_here ? esc_html__( 'An app on this device' ) : '<strong>' . esc_html( $host ) . '</strong>'; ?></dd>
-			<dt><?php esc_html_e( 'Your account' ); ?></dt>
-			<dd>
-				<?php echo esc_html( $user->display_name === $user->user_login ? $user->user_login : "{$user->display_name} ({$user->user_login})" ); ?>
-				<a href="<?php echo esc_url( wp_logout_url( $url ) ); ?>"><?php esc_html_e( 'Use another one' ); ?></a>
-			</dd>
-			<?php if ( $has_choice ) : ?>
-				<dt><?php esc_html_e( 'Uses' ); ?></dt>
-				<dd><?php echo esc_html( $request['resource']['title'] ); ?></dd>
-			<?php endif; ?>
-		</dl>
+		<?php if ( ! $is_one_place || $has_choice ) : ?>
+			<dl>
+				<?php if ( ! $is_one_place ) : ?>
+					<dt><?php esc_html_e( 'Sends you back to' ); ?></dt>
+					<dd><?php echo $is_here ? esc_html__( 'An app on this device' ) : '<strong>' . esc_html( $host ) . '</strong>'; ?></dd>
+				<?php endif; ?>
+				<?php if ( $has_choice ) : ?>
+					<dt><?php esc_html_e( 'Uses' ); ?></dt>
+					<dd><?php echo esc_html( $request['resource']['title'] ); ?></dd>
+				<?php endif; ?>
+			</dl>
+		<?php endif; ?>
 
 		<fieldset>
-			<legend><?php esc_html_e( 'The app can' ); ?></legend>
+			<legend class="screen-reader-text"><?php esc_html_e( 'The app can' ); ?></legend>
 			<?php foreach ( array_intersect_key( wp_get_access_token_scopes(), array_flip( $request['scopes'] ) ) as $name => $scope ) : ?>
 				<p>
 					<input type="checkbox" name="scopes[]" value="<?php echo esc_attr( $name ); ?>" id="scope-<?php echo esc_attr( $name ); ?>" aria-describedby="scope-<?php echo esc_attr( $name ); ?>-text"
 						<?php checked( 'manage' !== $name ); ?> <?php disabled( 'read' === $name ); ?> />
 					<label for="scope-<?php echo esc_attr( $name ); ?>"><?php echo esc_html( $scope['label'] ); ?></label>
-					<span id="scope-<?php echo esc_attr( $name ); ?>-text"><?php echo esc_html( $scope['description'] ); ?></span>
+					<span id="scope-<?php echo esc_attr( $name ); ?>-text"><?php echo esc_html( wp_get_oauth_consent_scope_text( $name, $request, $user ) ); ?></span>
 				</p>
 			<?php endforeach; ?>
 		</fieldset>
 
-		<?php
-		// The scopes are the most that it can get. The limits of the site can make it smaller.
-		$app    = array(
-			'type' => 'app',
-			'id'   => WP_Connected_Apps::hash_client_id( $client['id'] ),
-			'name' => $client['name'],
-		);
-		$access = wp_get_app_access_summary( $user, $app, $request['scopes'] );
-		?>
-		<?php if ( $access['asks'] || $access['reasons'] ) : ?>
-			<p class="authorize-app-note">
-				<?php
-				if ( $access['asks'] ) {
-					/* translators: %s: What an app can do, such as "Change what visitors see, Delete content". */
-					echo esc_html( sprintf( __( 'It asks you each time before this: %s.' ), implode( ', ', $access['asks'] ) ) ) . ' ';
-				}
-				echo esc_html( implode( ' ', $access['reasons'] ) );
-				?>
-			</p>
-		<?php endif; ?>
+		<div class="authorize-app-account">
+			<?php echo get_avatar( $user, 32 ); ?>
+			<span>
+				<?php echo esc_html( $user->display_name === $user->user_login ? $user->user_login : "{$user->display_name} ({$user->user_login})" ); ?>
+				<small><?php esc_html_e( 'The app can never do more than you.' ); ?></small>
+			</span>
+			<a href="<?php echo esc_url( wp_logout_url( $url ) ); ?>"><?php esc_html_e( 'Use another one' ); ?></a>
+		</div>
 
 		<?php
 		if ( $is_here ) {
@@ -380,11 +440,7 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 				)
 			);
 		}
-		?>
 
-		<p class="authorize-app-note"><?php esc_html_e( 'It never sees your password and can only do what you can do. You can end the connection in your profile at any time.' ); ?></p>
-
-		<?php
 		foreach ( $params as $name => $value ) {
 			printf( '<input type="hidden" name="%s" value="%s" />', esc_attr( $name ), esc_attr( $value ) );
 		}
@@ -394,6 +450,7 @@ function wp_print_oauth_consent_form( $request, $params, $user, $url, $error = '
 			<button type="submit" name="cancel" value="1" class="button button-large"><?php esc_html_e( 'Cancel' ); ?></button>
 			<button type="submit" name="allow" value="1" class="button button-primary button-large"><?php esc_html_e( 'Connect' ); ?></button>
 		</p>
+		<p class="authorize-app-note"><?php esc_html_e( 'It never sees your password. You can end the connection at any time.' ); ?></p>
 	</form>
 	<?php
 	login_footer();
