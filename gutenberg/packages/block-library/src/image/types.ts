@@ -311,6 +311,7 @@ export interface LightboxConfig {
 	closeButtonText?: string;
 	prevButtonText?: string;
 	nextButtonText?: string;
+	isRTL?: boolean;
 }
 
 export interface LightboxStore {

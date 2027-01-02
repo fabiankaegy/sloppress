@@ -273,6 +273,7 @@
 										"type": "string"
 									}
 								},
+								"required": [ "name", "slug", "size" ],
 								"additionalProperties": false
 							}
 						}
@@ -461,7 +462,8 @@
 										"description": "Aspect ratio expressed as a division or decimal.",
 										"type": "string"
 									}
-								}
+								},
+								"required": [ "name", "slug", "ratio" ]
 							}
 						},
 						"height": {
@@ -503,6 +505,7 @@
 										"type": "string"
 									}
 								},
+								"required": [ "name", "slug", "size" ],
 								"additionalProperties": false
 							}
 						}
@@ -696,7 +699,7 @@
 								"type": "object",
 								"properties": {
 									"name": {
-										"description": "Name of the space size preset, translatable.",
+										"description": "Name of the space size preset, translatable. If omitted, the name of the default space size preset with the same slug is used.",
 										"type": "string"
 									},
 									"slug": {
@@ -708,6 +711,7 @@
 										"type": "string"
 									}
 								},
+								"required": [ "slug", "size" ],
 								"additionalProperties": false
 							}
 						},
@@ -937,7 +941,7 @@
 								"type": "object",
 								"properties": {
 									"name": {
-										"description": "Name of the font size preset, translatable.",
+										"description": "Name of the font size preset, translatable. If omitted, the name of the default font size preset with the same slug is used.",
 										"type": "string"
 									},
 									"slug": {
@@ -971,6 +975,7 @@
 										]
 									}
 								},
+								"required": [ "slug", "size" ],
 								"additionalProperties": false
 							}
 						},
@@ -1086,6 +1091,7 @@
 										}
 									}
 								},
+								"required": [ "name", "slug", "fontFamily" ],
 								"additionalProperties": false
 							}
 						}
