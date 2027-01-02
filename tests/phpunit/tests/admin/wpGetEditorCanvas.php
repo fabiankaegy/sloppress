@@ -418,13 +418,13 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'wp-block-heading alignwide', $canvas );
 	}
 
-	public function test_has_the_width_from_the_template_of_the_post() {
+	public function test_has_the_width_and_classes_from_the_template_of_the_post() {
 		// Themes keep their templates in patterns, so that their text can be translated.
 		register_block_pattern(
 			'acme/template',
 			array(
 				'title'   => 'Template',
-				'content' => '<!-- wp:post-content {"align":"wide","layout":{"type":"constrained","contentSize":"321px"}} /-->',
+				'content' => '<!-- wp:post-content {"align":"wide","className":"is-style-acme acme-content","layout":{"type":"constrained","contentSize":"321px"}} /-->',
 			)
 		);
 		$template_id = self::factory()->post->create(
@@ -440,6 +440,8 @@ class Tests_Admin_WpGetEditorCanvas extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'is-layout-constrained wp-block-post-content-is-layout-constrained alignwide', $canvas );
 		$this->assertStringContainsString( 'max-width:321px', str_replace( ': ', ':', $canvas ) );
+		$this->assertStringContainsString( ' acme-content ', $canvas );
+		$this->assertStringNotContainsString( 'is-style-acme', $canvas );
 	}
 
 	public function test_aligns_blocks_in_classic_themes_with_an_element_around_them() {

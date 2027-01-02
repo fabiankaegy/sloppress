@@ -622,6 +622,10 @@ function wp_get_editor_canvas( WP_Post $post ): ?string {
 	}
 
 	$root_classes = "is-root-container is-desktop-preview wp-block-post-content block-editor-block-list__layout$padding_class";
+	// The classes that the template gives the content, but not its block style.
+	foreach ( preg_split( '/\s+/', $attributes['className'] ?? '', -1, PREG_SPLIT_NO_EMPTY ) as $name ) {
+		$root_classes .= str_starts_with( $name, 'is-style-' ) ? '' : " $name";
+	}
 	if ( $has_layout && empty( $settings['disableLayoutStyles'] ) ) {
 		$has_gap      = isset( $features['spacing']['blockGap'] );
 		$align        = $attributes['align'] ?? '';
