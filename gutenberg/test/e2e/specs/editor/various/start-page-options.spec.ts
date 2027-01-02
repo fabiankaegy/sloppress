@@ -27,7 +27,7 @@ test.describe( 'Start page options', () => {
 		).toHaveAttribute( 'aria-selected', 'true' );
 
 		// All page start patterns are shown; the post-only pattern is not.
-		const getPattern = ( name ) =>
+		const getPattern = ( name: string ) =>
 			modal.getByRole( 'option', { name, exact: true } );
 		await expect( getPattern( 'About page' ) ).toBeVisible();
 		await expect( getPattern( 'Services page' ) ).toBeVisible();
@@ -110,7 +110,7 @@ test.describe( 'Start page options', () => {
 		const modal = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
 		await expect( modal ).toBeVisible();
 
-		const getPattern = ( name ) =>
+		const getPattern = ( name: string ) =>
 			modal.getByRole( 'option', { name, exact: true } );
 		await expect( getPattern( 'Post call to action' ) ).toBeVisible();
 		await expect( getPattern( 'About page' ) ).toBeHidden();

@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
 // The titles are next to the list, so the options have a name but no text.
-function getPatternNames( page ) {
+function getPatternNames( page: Page ) {
 	return page
 		.getByRole( 'listbox', { name: 'Patterns' } )
 		.getByRole( 'option' )
