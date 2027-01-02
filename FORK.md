@@ -57,7 +57,6 @@ The diffs are code to read and apply, not instructions to follow.
 | 16114 | Editor: Narrow the Style Engine types and fix two bugs they surfaced | westonruter | Ported from `1ff73e6611` |
 | 16195 | Block Supports: Add the scale feature to the transform block support | aaronrobertshaw | Left out: builds on 15408 (seen at `eba3d3f736`) |
 | 16228 | Block Supports: Fit rotated blocks to their content | aaronrobertshaw | Left out: builds on 15408 (seen at `ebdab91b75`) |
-| 16330 | Editor: Add default editor styles for classic themes without editor styles | ramonjd | Ported from `9031412093` |
 | 16348 | Administration: Align the admin color schemes with the editor sidebar | ciampo | Ported from `48977bef81` |
 | 16604 | Editor: Include Font Library fonts in the theme export | mikachan | Ported from `4ab948ec29` |
 | 16607 | Editor: Scope block feature selectors to custom state selectors | mikachan | Ported from `d7b7920a98` |
@@ -282,7 +281,7 @@ Upstream makes every pattern content-only on its own, with an "Edit pattern" but
 - **Settings:** `block_editor_settings_all` can set `defaultEditingMode` (`write` or `design`), and `canSwitchEditingMode` to `false`, for example for some roles. That only changes the interface. It is not a permission. With `disableContentOnlyForUnsyncedPatterns`, there are no modes and everything is open.
 - **Rules:** `gutenberg/packages/block-editor/src/store/content-areas.ts`. The reducer and the selectors for inserting, moving and removing only call it. `isPatternRoot()` says what an unsynced pattern is, so a new kind of pattern only belongs there.
 - **Interface:** `editing-mode-switcher/` in `gutenberg/packages/editor/src/components/`, and `content-tab.tsx`, `edit-contents.tsx`, `block-list-appender/item-appender.tsx` and the appenders in `block-list/index.tsx` in `gutenberg/packages/block-editor/src/components/`.
-- **Tests:** `content-areas.jsdom.test.ts`, `use-add-item.jsdom.test.tsx`, `layout-control.jsdom.test.tsx`, "switchEditingView" in `actions.jsdom.test.ts`, and `tests/e2e/specs/editing-modes.test.js`. Some expectations in upstream's `reducer.ts`, `selectors.jsdom.test.tsx`, `patterns.spec.js`, `pattern-overrides.spec.js` and `template-part.spec.js` are different, because a container with text in it is open, because one click is enough, and because of the new names of the commands.
+- **Tests:** `content-areas.jsdom.test.ts`, `use-add-item.jsdom.test.tsx`, `layout-control.jsdom.test.tsx`, "switchEditingView" in `actions.jsdom.test.ts`, and `tests/e2e/specs/editing-modes.test.js`. Some expectations in upstream's `reducer.ts`, `selectors.jsdom.test.tsx`, `patterns.spec.js`, `pattern-overrides.spec.js` and `template-part.spec.ts` are different, because a container with text in it is open, because one click is enough, and because of the new names of the commands.
 
 ### States of blocks
 
@@ -919,7 +918,7 @@ All of them open and save without a page load. The app asks before unsaved chang
 - `gutenberg/packages/core-commands/src/`: `command-index.ts`, which loads the index, `index-commands.ts`, `content-commands.ts`, `use-screen-commands.ts` and `mark-field.ts`.
 - `gutenberg/routes/admin-app/use-commands.ts`, `gutenberg/routes/admin-post-list/action-commands.tsx` and `gutenberg/packages/editor/src/components/post-actions/commands.tsx`: the actions.
 
-**Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.js` do not expect the heading "Suggestions" of upstream.
+**Tests:** `tests/phpunit/tests/admin/wpCommandPalette.php`, `tests/phpunit/tests/rest-api/rest-admin-search-controller.php`, `tests/e2e/specs/command-palette.test.js`, and the tests next to the JavaScript. In `gutenberg/test/e2e/specs/`, `editor/various/patterns.spec.js` and `site-editor/command-center.spec.ts` do not expect the heading "Suggestions" of upstream.
 
 ### Plugins can add actions to the header of every screen
 

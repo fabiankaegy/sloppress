@@ -20,8 +20,8 @@
 			"interactivity/router-navigation-lifecycle.spec.ts Router navigation lifecycle Full-page navigation mode a plain link outside every block region reads as having no initiator",
 			"interactivity/router-navigation-lifecycle.spec.ts Router navigation lifecycle Full-page navigation mode a plain link inside a router region reads as having no initiator",
 			"interactivity/router-navigation-lifecycle.spec.ts Router navigation lifecycle Full-page navigation mode a scoped element outside every block region derives core/body",
-			"site-editor/entity-fields-api.spec.js Entity fields API loads the fields in the extensible site editor embedded in wp-admin",
-			"site-editor/site-editor-inserter.spec.js Site Editor Inserter offers the experimental blocks"
+			"site-editor/entity-fields-api.spec.ts Entity fields API loads the fields in the extensible site editor embedded in wp-admin",
+			"site-editor/site-editor-inserter.spec.ts Site Editor Inserter offers the experimental blocks"
 		]
 	},
 	{
@@ -50,7 +50,7 @@
 	{
 		"reason": "The fork only has React 19.",
 		"tests": [
-			"editor/plugins/react-18-compat-block.spec.js React 18 compatibility block (React 18 runtime) renders a React 19 boolean inert attribute with React 18 runtime"
+			"editor/plugins/react-18-compat-block.spec.ts React 18 compatibility block (React 18 runtime) renders a React 19 boolean inert attribute with React 18 runtime"
 		]
 	},
 	{
